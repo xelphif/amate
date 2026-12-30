@@ -15,6 +15,9 @@
 /* The zoom we start at: the width of a page in pixels. */
 #define PAGE_WIDTH 800
 
+/* How far a key scrolls, in pixels. */
+#define SCROLL 60
+
 /* Draw every page that is at least partly within the window. */
 static void draw(struct win *w, struct doc *d, const struct layout *l,
                  struct view v) {
@@ -41,6 +44,16 @@ static void draw(struct win *w, struct doc *d, const struct layout *l,
   win_end(w);
 }
 
+/* Make `next` the current view, drawing it if it is any different. */
+static void apply(struct win *w, struct doc *d, const struct layout *l,
+                  struct view *v, struct view next) {
+  next = view_clamp(next, l);
+  if (view_equal(next, *v)) return;
+
+  *v = next;
+  draw(w, d, l, *v);
+}
+
 int main(int argc, char *argv[]) {
   if (argc != 2) {
     fprintf(stderr, "usage: %s file\n", argv[0]);
@@ -60,38 +73,28 @@ int main(int argc, char *argv[]) {
     layout_append(l, h * l->width / w);
   }
 
+  /* Differs from any view of a real window, so that we draw the first frame. */
   struct view v = {.zoom = PAGE_WIDTH};
 
   struct win *w = win_init();
 
   do {
-    int width, height;
-    win_size(w, &width, &height);
-
-    bool redraw = false;
-
-    if (v.width != width || v.height != height) {
-      v.width  = width;
-      v.height = height;
-      v        = view_scroll(v, l, 0, 0);
-      redraw   = true;
-    }
+    struct view next = v;
+    win_size(w, &next.width, &next.height);
 
     uint32_t sym;
     while (win_key(w, &sym)) {
       switch (sym) {
       case 'j':
-        v      = view_scroll(v, l, 0, 60);
-        redraw = true;
+        next = view_scroll(next, l, 0, SCROLL);
         break;
       case 'k':
-        v      = view_scroll(v, l, 0, -60);
-        redraw = true;
+        next = view_scroll(next, l, 0, -SCROLL);
         break;
       }
     }
 
-    if (redraw) draw(w, d, l, v);
+    apply(w, d, l, &v, next);
   } while (win_wait(w));
 
   win_destroy(w);
