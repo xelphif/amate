@@ -86,8 +86,8 @@ bool doc_size(struct doc *d, int number, int64_t *width, int64_t *height) {
     return false;
   }
 
-  *width  = points_to_units(bounds.x1 - bounds.x0);
-  *height = points_to_units(bounds.y1 - bounds.y0);
+  if (width) *width = points_to_units(bounds.x1 - bounds.x0);
+  if (height) *height = points_to_units(bounds.y1 - bounds.y0);
 
   return true;
 }

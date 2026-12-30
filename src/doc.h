@@ -22,7 +22,8 @@ void        doc_destroy(struct doc *d);
 int doc_pages(const struct doc *d);
 
 /* Store the size of a page, in units of 1/64 of a point. Both are at least 1.
- * Returns false, storing nothing, if the page cannot be read. */
+ * Either may be NULL if it is not needed. Returns false, storing nothing, if
+ * the page cannot be read. */
 bool doc_size(struct doc *d, int number, int64_t *width, int64_t *height);
 
 /* Draw a whole page into `pixels`, stretched to fill `width` by `height`. The
