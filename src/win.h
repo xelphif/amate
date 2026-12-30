@@ -30,4 +30,7 @@ void win_show(struct win *w, uint32_t *pixels, int width, int height);
  * the window is closed or the connection is lost. */
 bool win_wait(struct win *w);
 
+/* The size of the window in pixels. */
+void win_size(const struct win *w, int *width, int *height);
+
 #endif

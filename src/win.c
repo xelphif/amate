@@ -313,3 +313,8 @@ bool win_wait(struct win *w) {
 
   return !w->closed;
 }
+
+void win_size(const struct win *w, int *width, int *height) {
+  *width  = w->width;
+  *height = w->height;
+}
