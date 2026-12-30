@@ -127,13 +127,21 @@ static void canvas_init(struct win *w) {
 
 /* Draw a frame and show it. */
 static void canvas_draw(struct win *w) {
+  /* wld reuses its buffers, and the compositor only updates what we mark as
+   * damaged. We redraw everything, so we mark everything. */
+  pixman_region32_t damage;
+  pixman_region32_init_rect(&damage, 0, 0, w->width, w->height);
+  bool ready = wld_surface_damage(w->wld_surface, &damage);
+  pixman_region32_fini(&damage);
+  if (!ready) die("failed to damage wld_surface");
+
   if (!wld_set_target_surface(w->wld_renderer, w->wld_surface))
     die("failed to set target wld_surface");
 
   wld_fill_rectangle(w->wld_renderer, BACKGROUND, 0, 0, w->width, w->height);
   wld_flush(w->wld_renderer);
 
-  /* Attaches the buffer, marks the damage, and commits the surface. */
+  /* Attaches the buffer, sends the damage, and commits the surface. */
   if (!wld_swap(w->wld_surface)) die("wld_swap failed");
 }
 
