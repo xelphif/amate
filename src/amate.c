@@ -68,13 +68,30 @@ int main(int argc, char *argv[]) {
     int width, height;
     win_size(w, &width, &height);
 
+    bool redraw = false;
+
     if (v.width != width || v.height != height) {
       v.width  = width;
       v.height = height;
-
-      v = view_scroll(v, l, 0, 0);
-      draw(w, d, l, v);
+      v        = view_scroll(v, l, 0, 0);
+      redraw   = true;
     }
+
+    uint32_t sym;
+    while (win_key(w, &sym)) {
+      switch (sym) {
+      case 'j':
+        v      = view_scroll(v, l, 0, 60);
+        redraw = true;
+        break;
+      case 'k':
+        v      = view_scroll(v, l, 0, -60);
+        redraw = true;
+        break;
+      }
+    }
+
+    if (redraw) draw(w, d, l, v);
   } while (win_wait(w));
 
   win_destroy(w);
