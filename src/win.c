@@ -39,6 +39,7 @@ struct win {
   int32_t width;
   int32_t height;
 
+  bool resized;
   bool closed;
 };
 
@@ -100,6 +101,41 @@ static void compositor_connect(struct win *w) {
 }
 
 /*
+ * drawing
+ */
+
+/* Set up wld. This does not depend on the size of the window. */
+static void canvas_init(struct win *w) {
+  w->wld_ctx = wld_wayland_create_context(w->display, WLD_SHM, WLD_NONE);
+  if (!w->wld_ctx) die("could not create wld_context");
+
+  w->wld_renderer = wld_create_renderer(w->wld_ctx);
+  if (!w->wld_renderer) die("could not create wld_renderer");
+}
+
+/* Draw a frame and show it. */
+static void canvas_draw(struct win *w) {
+  if (!wld_set_target_surface(w->wld_renderer, w->wld_surface))
+    die("failed to set target wld_surface");
+
+  wld_fill_rectangle(w->wld_renderer, BACKGROUND, 0, 0, w->width, w->height);
+  wld_flush(w->wld_renderer);
+
+  /* Attaches the buffer, marks the damage, and commits the surface. */
+  if (!wld_swap(w->wld_surface)) die("wld_swap failed");
+}
+
+/* Replace the wld surface with one that fits the window, which must have a size
+ * by now. A wld surface cannot change its own size. */
+static void canvas_resize(struct win *w) {
+  if (w->wld_surface) wld_destroy_surface(w->wld_surface);
+
+  w->wld_surface = wld_wayland_create_surface(
+      w->wld_ctx, w->width, w->height, WLD_FORMAT_XRGB8888, 0, w->surface);
+  if (!w->wld_surface) die("could not create wld_surface");
+}
+
+/*
  * window: the toplevel and its events
  */
 
@@ -107,8 +143,14 @@ static void compositor_connect(struct win *w) {
 static void xdg_surface_handle_configure(void               *data,
                                          struct xdg_surface *xdg_surface,
                                          uint32_t            serial) {
-  (void)data;
   xdg_surface_ack_configure(xdg_surface, serial);
+
+  struct win *w = data;
+  if (w->resized) {
+    canvas_resize(w);
+    canvas_draw(w);
+    w->resized = false;
+  }
 }
 
 static const struct xdg_surface_listener xdg_surface_listener = {
@@ -124,8 +166,14 @@ static void xdg_toplevel_handle_configure(void                *data,
 
   struct win *w = data;
 
-  w->width  = width > 0 ? width : DEFAULT_WIDTH;
-  w->height = height > 0 ? height : DEFAULT_HEIGHT;
+  width  = width > 0 ? width : DEFAULT_WIDTH;
+  height = height > 0 ? height : DEFAULT_HEIGHT;
+
+  if (w->width != width || w->height != height) {
+    w->resized = true;
+    w->width   = width;
+    w->height  = height;
+  }
 
   logmsg(LOG_INFO, "toplevel dimensions: %d:%d", w->width, w->height);
 }
@@ -150,7 +198,7 @@ static void toplevel_init(struct win *w) {
   w->surface = wl_compositor_create_surface(w->compositor);
 
   w->xdg_surface = xdg_wm_base_get_xdg_surface(w->wm_base, w->surface);
-  xdg_surface_add_listener(w->xdg_surface, &xdg_surface_listener, NULL);
+  xdg_surface_add_listener(w->xdg_surface, &xdg_surface_listener, w);
 
   w->toplevel = xdg_surface_get_toplevel(w->xdg_surface);
   xdg_toplevel_add_listener(w->toplevel, &xdg_toplevel_listener, w);
@@ -164,35 +212,6 @@ static void toplevel_init(struct win *w) {
 }
 
 /*
- * drawing
- */
-
-/* Set up wld to draw on the surface. The window must have a size by now. */
-static void canvas_init(struct win *w) {
-  w->wld_ctx = wld_wayland_create_context(w->display, WLD_SHM, WLD_NONE);
-  if (!w->wld_ctx) die("could not create wld_context");
-
-  w->wld_renderer = wld_create_renderer(w->wld_ctx);
-  if (!w->wld_renderer) die("could not create wld_renderer");
-
-  w->wld_surface = wld_wayland_create_surface(
-      w->wld_ctx, w->width, w->height, WLD_FORMAT_XRGB8888, 0, w->surface);
-  if (!w->wld_surface) die("could not create wld_surface");
-}
-
-/* Draw a frame and show it. */
-static void canvas_draw(struct win *w) {
-  if (!wld_set_target_surface(w->wld_renderer, w->wld_surface))
-    die("failed to set target wld_surface");
-
-  wld_fill_rectangle(w->wld_renderer, BACKGROUND, 0, 0, w->width, w->height);
-  wld_flush(w->wld_renderer);
-
-  /* Attaches the buffer, marks the damage, and commits the surface. */
-  if (!wld_swap(w->wld_surface)) die("wld_swap failed");
-}
-
-/*
  * interface
  */
 
@@ -201,18 +220,17 @@ struct win *win_init(void) {
   if (!w) die("failed to allocate win struct");
 
   compositor_connect(w);
-  toplevel_init(w);
   canvas_init(w);
-  canvas_draw(w);
+  toplevel_init(w);
 
   logmsg(LOG_INFO, "window set up");
 
   return w;
 }
 
-/* Everything is destroyed in the reverse order of its creation. */
+/* Each object is destroyed before the ones it depends on. */
 void win_destroy(struct win *w) {
-  wld_destroy_surface(w->wld_surface);
+  if (w->wld_surface) wld_destroy_surface(w->wld_surface);
   wld_destroy_renderer(w->wld_renderer);
   wld_destroy_context(w->wld_ctx);
 
