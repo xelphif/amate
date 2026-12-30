@@ -24,9 +24,14 @@ struct view {
   int     width, height; // of the window, in pixels
 };
 
-/* Move the window over the paper by a number of pixels, stopping at the ends.
- * Moving by 0 brings the view back within them after a resize or a zoom. */
+/* Bring a view back within its limits, after changing any part of it. The other
+ * functions need a view that is within them. */
+struct view view_clamp(struct view v, const struct layout *l);
+
+/* Move the window over the paper by some pixels, stopping at the ends. */
 struct view view_scroll(struct view v, const struct layout *l, int dx, int dy);
+
+bool view_equal(struct view a, struct view b);
 
 /* Where the left of every page goes in the window, in pixels. Pages narrower
  * than the window are centred. */

@@ -19,26 +19,42 @@ static int64_t to_units(struct view v, const struct layout *l, int64_t pixels) {
   return (pixels * l->width + v.zoom - 1) / v.zoom;
 }
 
-/* Limit `n` to between 0 and `upper`. Below 0, `upper` means that everything
- * fits in the window, so 0 comes last and wins. */
-static int64_t bound(int64_t n, int64_t upper) {
-  if (n > upper) n = upper;
-  if (n < 0) n = 0;
+/* The nearest position to `units` that is from 0 to `upper` pixels along. Below
+ * 0, `upper` means that everything fits in the window. A position that is
+ * already within the limits is kept as it is, since rounding it to a pixel each
+ * time the zoom changes would add up. */
+static int64_t limit(struct view v, const struct layout *l, int64_t units,
+                     int64_t upper) {
+  if (units < 0 || upper <= 0) return 0;
+  if (to_pixels(v, l, units) > upper) return to_units(v, l, upper);
 
-  return n;
+  return units;
+}
+
+struct view view_clamp(struct view v, const struct layout *l) {
+  /* The limits below depend on the zoom, so it comes first. */
+  if (v.zoom > l->width) v.zoom = l->width;
+  if (v.zoom < 1) v.zoom = 1;
+
+  int64_t end = to_pixels(v, l, layout_height(l));
+
+  v.x = limit(v, l, v.x, v.zoom - v.width);
+  v.y = limit(v, l, v.y, end - v.height);
+
+  return v;
 }
 
 /* We work in whole pixels, since rounding each step to units would add up. */
 struct view view_scroll(struct view v, const struct layout *l, int dx, int dy) {
-  int64_t x = to_pixels(v, l, v.x) + dx;
-  int64_t y = to_pixels(v, l, v.y) + dy;
+  v.x = to_units(v, l, to_pixels(v, l, v.x) + dx);
+  v.y = to_units(v, l, to_pixels(v, l, v.y) + dy);
 
-  int64_t end = to_pixels(v, l, layout_height(l));
+  return view_clamp(v, l);
+}
 
-  v.x = to_units(v, l, bound(x, v.zoom - v.width));
-  v.y = to_units(v, l, bound(y, end - v.height));
-
-  return v;
+bool view_equal(struct view a, struct view b) {
+  return a.x == b.x && a.y == b.y && a.zoom == b.zoom && a.width == b.width &&
+         a.height == b.height;
 }
 
 int64_t view_left(struct view v, const struct layout *l) {
