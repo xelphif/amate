@@ -44,7 +44,7 @@ struct win {
   int32_t width;
   int32_t height;
 
-  bool resized;
+  bool resized; // the size changed, but we have yet to draw at it
   bool closed;
 };
 
@@ -151,7 +151,8 @@ static void canvas_resize(struct win *w) {
  * window: the toplevel and its events
  */
 
-/* Marks the end of a configure sequence, which we must acknowledge. */
+/* Marks the end of a configure sequence, which we must acknowledge. The size is
+ * final by now, so this is where we draw, for the first frame too. */
 static void xdg_surface_handle_configure(void               *data,
                                          struct xdg_surface *xdg_surface,
                                          uint32_t            serial) {
@@ -169,7 +170,8 @@ static const struct xdg_surface_listener xdg_surface_listener = {
     .configure = xdg_surface_handle_configure,
 };
 
-/* The size the compositor would like us to be, or 0 if we may choose. */
+/* The size the compositor would like us to be, or 0 if we may choose. It also
+ * sends this when only the state changes, such as on losing focus. */
 static void xdg_toplevel_handle_configure(void                *data,
                                           struct xdg_toplevel *toplevel,
                                           int32_t width, int32_t height,
@@ -217,6 +219,7 @@ static void toplevel_init(struct win *w) {
   xdg_toplevel_set_title(w->toplevel, "pdf viewer");
   xdg_toplevel_set_app_id(w->toplevel, "amate");
 
+  /* Some compositors, river among them, only draw a border if we ask for it. */
   if (w->decoman) {
     w->deco = zxdg_decoration_manager_v1_get_toplevel_decoration(w->decoman,
                                                                  w->toplevel);
@@ -224,8 +227,8 @@ static void toplevel_init(struct win *w) {
         w->deco, ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
   }
 
-  /* Committing without a buffer asks for the first configure. We may not attach
-   * a buffer until it arrives. */
+  /* Committing without a buffer asks for the first configure, and we may not
+   * attach one until it arrives. The first frame is drawn in the roundtrip. */
   wl_surface_commit(w->surface);
   wl_display_roundtrip(w->display);
 }
