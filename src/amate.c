@@ -18,17 +18,6 @@
 /* How far a key scrolls, in pixels. */
 #define SCROLL 60
 
-#define MIN_ZOOM 100
-#define MAX_ZOOM 4000
-
-/* Scale a zoom by a fraction, keeping it to a size that we can draw. */
-static int vzoom(int zoom, int num, int den) {
-  zoom = zoom * num / den;
-  if (zoom < MIN_ZOOM) return MIN_ZOOM;
-  if (zoom > MAX_ZOOM) return MAX_ZOOM;
-  return zoom;
-}
-
 /* Draw every page that is at least partly within the window. */
 static void draw(struct win *w, struct doc *d, const struct layout *l,
                  struct view v) {
@@ -103,9 +92,9 @@ int main(int argc, char *argv[]) {
       case 'l': next = view_scroll(next, l, SCROLL, 0); break;
       case 'd': next = view_scroll(next, l, 0, next.height / 2); break;
       case 'u': next = view_scroll(next, l, 0, -next.height / 2); break;
-      case '+': next.zoom = vzoom(next.zoom, 11, 10); break;
-      case '-': next.zoom = vzoom(next.zoom, 10, 11); break;
-      case '=': next.zoom = PAGE_WIDTH; break;
+      case '+': next = view_zoom(next, l, next.zoom * 11 / 10); break;
+      case '-': next = view_zoom(next, l, next.zoom * 10 / 11); break;
+      case '=': next = view_zoom(next, l, PAGE_WIDTH); break;
       }
     }
 
@@ -113,7 +102,6 @@ int main(int argc, char *argv[]) {
   } while (win_wait(w));
 
 quit:
-
   win_destroy(w);
   doc_destroy(d);
   layout_destroy(l);
