@@ -21,51 +21,52 @@
  *   Positions on the paper are in units, as in layout.h, so that they survive a
  *   change of zoom. Anything on the screen is in pixels. Both grow to the right
  *   and downwards.
+ *
+ *   A view has limits: the zoom is one we can draw, and the window does not go
+ *   past an end of the document. Every function here returns a view within
+ * them, and needs to be given one, except for view_resize.
+ *
+ *   The layout belongs to the caller, and must last for as long as the view.
  */
 
 struct view {
+  const struct layout *layout; // what we are looking at
+
   int64_t x, y;          // top left of the window on the paper, in units
   int     zoom;          // width of a page, in pixels
   int     width, height; // of the window, in pixels
 };
 
-/*
- * A view has limits: the zoom is one we can draw, and the window does not go
- * past an end of the document. Every function here returns a view within them,
- * and needs to be given one, except for view_resize.
- */
-
 /* Give the window a new size, in pixels. A view starts here, as this takes one
- * with only the zoom set. */
-struct view view_resize(struct view v, const struct layout *l, int width,
-                        int height);
+ * with only the layout and the zoom set. */
+struct view view_resize(struct view v, int width, int height);
 
 /* Move the window over the paper by some pixels, stopping at the ends. */
-struct view view_scroll(struct view v, const struct layout *l, int dx, int dy);
+struct view view_scroll(struct view v, int dx, int dy);
 
 /* Move the window to the top of the first page, or the bottom of the last. */
-struct view view_goto_top(struct view v, const struct layout *l);
-struct view view_goto_bottom(struct view v, const struct layout *l);
+struct view view_goto_top(struct view v);
+struct view view_goto_bottom(struct view v);
 
 /* Change the zoom, keeping the middle of the window where it is on the paper,
  * unless that would go past an end. */
-struct view view_zoom(struct view v, const struct layout *l, int zoom);
+struct view view_zoom(struct view v, int zoom);
 
 /* The same, but larger by a percentage of what the zoom is now. A negative one
  * undoes the positive: 10 multiplies the zoom by 1.1, and -10 divides it. */
-struct view view_zoom_by(struct view v, const struct layout *l, int percent);
+struct view view_zoom_by(struct view v, int percent);
 
 bool view_equal(struct view a, struct view b);
 
 /* Where the left of every page goes in the window, in pixels. Pages narrower
  * than the window are centred. */
-int64_t view_left(struct view v, const struct layout *l);
+int64_t view_left(struct view v);
 
 /* Where the top of a page goes in the window, in pixels. It is negative once
  * the top is out of view. The number of pages gives the end of the document. */
-int64_t view_top(struct view v, const struct layout *l, size_t page);
+int64_t view_top(struct view v, size_t page);
 
 /* The page at the top of the window. There must be at least one page. */
-size_t view_pageat(struct view v, const struct layout *l);
+size_t view_pageat(struct view v);
 
 #endif

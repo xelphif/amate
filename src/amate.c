@@ -22,18 +22,17 @@
 #define ZOOM_STEP 10
 
 /* Draw every page that is at least partly within the window. */
-static void draw(struct win *w, struct doc *d, const struct layout *l,
-                 struct view v) {
+static void draw(struct win *w, struct doc *d, struct view v) {
   int pages = doc_pages(d);
-  int left  = view_left(v, l);
+  int left  = view_left(v);
 
   win_begin(w);
 
-  for (int i = view_pageat(v, l); i < pages; i++) {
-    int top = view_top(v, l, i);
+  for (int i = view_pageat(v); i < pages; i++) {
+    int top = view_top(v, i);
     if (top >= v.height) break; // this page and the rest are below the window
 
-    int height = view_top(v, l, i + 1) - top;
+    int height = view_top(v, i + 1) - top;
 
     uint32_t *buf = malloc(sizeof(uint32_t) * v.zoom * height);
     if (!buf) die("could not allocate image buffer");
@@ -67,7 +66,7 @@ int main(int argc, char *argv[]) {
   }
 
   /* No window is 0 by 0, so the first resize makes a difference and we draw. */
-  struct view v = {.zoom = PAGE_WIDTH};
+  struct view v = {.layout = l, .zoom = PAGE_WIDTH};
 
   struct win *w = win_init();
 
@@ -77,29 +76,29 @@ int main(int argc, char *argv[]) {
 
     /* Every change goes into `next`, so that we draw at most once for all the
      * keys that arrived together. */
-    struct view next = view_resize(v, l, width, height);
+    struct view next = view_resize(v, width, height);
 
     uint32_t sym;
     while (win_key(w, &sym)) {
       switch (sym) {
       case 'q': goto quit;
-      case 'j': next = view_scroll(next, l, 0, SCROLL); break;
-      case 'k': next = view_scroll(next, l, 0, -SCROLL); break;
-      case 'h': next = view_scroll(next, l, -SCROLL, 0); break;
-      case 'l': next = view_scroll(next, l, SCROLL, 0); break;
-      case 'd': next = view_scroll(next, l, 0, next.height / 2); break;
-      case 'u': next = view_scroll(next, l, 0, -next.height / 2); break;
-      case 'g': next = view_goto_top(next, l); break;
-      case 'G': next = view_goto_bottom(next, l); break;
-      case '+': next = view_zoom_by(next, l, ZOOM_STEP); break;
-      case '-': next = view_zoom_by(next, l, -ZOOM_STEP); break;
-      case '=': next = view_zoom(next, l, PAGE_WIDTH); break;
+      case 'j': next = view_scroll(next, 0, SCROLL); break;
+      case 'k': next = view_scroll(next, 0, -SCROLL); break;
+      case 'h': next = view_scroll(next, -SCROLL, 0); break;
+      case 'l': next = view_scroll(next, SCROLL, 0); break;
+      case 'd': next = view_scroll(next, 0, next.height / 2); break;
+      case 'u': next = view_scroll(next, 0, -next.height / 2); break;
+      case 'g': next = view_goto_top(next); break;
+      case 'G': next = view_goto_bottom(next); break;
+      case '+': next = view_zoom_by(next, ZOOM_STEP); break;
+      case '-': next = view_zoom_by(next, -ZOOM_STEP); break;
+      case '=': next = view_zoom(next, PAGE_WIDTH); break;
       }
     }
 
     if (!view_equal(next, v)) {
       v = next;
-      draw(w, d, l, v);
+      draw(w, d, v);
     }
   } while (win_wait(w));
 
