@@ -4,6 +4,7 @@
        "fontconfig"
        "libdrm"
        "make"
+       "mupdf"
        "pixman"
        "pkg-config"
        "wayland"

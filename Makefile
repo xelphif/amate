@@ -17,7 +17,7 @@ SAN    := -O1 -fsanitize=address,undefined -fno-sanitize-recover=all \
 # without any of the libraries
 PKGS     := wayland-client wld
 PKG_FLAGS = $(shell pkg-config --cflags $(PKGS))
-PKG_LIBS  = $(shell pkg-config --libs $(PKGS))
+PKG_LIBS  = $(shell pkg-config --libs $(PKGS)) -lmupdf
 PROTO_DIR = $(shell pkg-config --variable=pkgdatadir wayland-protocols)
 
 INC  := -Iinclude -Isrc
