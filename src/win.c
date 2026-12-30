@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wayland-client.h>
+#include <wld/pixman.h>
 #include <wld/wayland.h>
 #include <wld/wld.h>
 
@@ -40,6 +41,7 @@ struct win {
   struct wld_context  *wld_ctx;
   struct wld_renderer *wld_renderer;
   struct wld_surface  *wld_surface;
+  struct wld_buffer   *image; // what we show, or NULL before the first one
 
   int32_t width;
   int32_t height;
@@ -125,7 +127,10 @@ static void canvas_init(struct win *w) {
   if (!w->wld_renderer) die("could not create wld_renderer");
 }
 
-/* Draw a frame and show it. */
+static int32_t min(int32_t a, int32_t b) { return a < b ? a : b; }
+
+/* Draw a frame and show it: the background, then the image over it, cut off
+ * where it does not fit. */
 static void canvas_draw(struct win *w) {
   /* wld reuses its buffers, and the compositor only updates what we mark as
    * damaged. We redraw everything, so we mark everything. */
@@ -139,6 +144,13 @@ static void canvas_draw(struct win *w) {
     die("failed to set target wld_surface");
 
   wld_fill_rectangle(w->wld_renderer, BACKGROUND, 0, 0, w->width, w->height);
+
+  /* The destination comes before the source, as in memcpy. */
+  if (w->image)
+    wld_copy_rectangle(w->wld_renderer, w->image, 0, 0, 0, 0,
+                       min(w->image->width, w->width),
+                       min(w->image->height, w->height));
+
   wld_flush(w->wld_renderer);
 
   /* Attaches the buffer, sends the damage, and commits the surface. */
@@ -260,6 +272,7 @@ struct win *win_init(void) {
 
 /* Each object is destroyed before the ones it depends on. */
 void win_destroy(struct win *w) {
+  if (w->image) wld_buffer_unreference(w->image);
   if (w->wld_surface) wld_destroy_surface(w->wld_surface);
   wld_destroy_renderer(w->wld_renderer);
   wld_destroy_context(w->wld_ctx);
@@ -277,6 +290,19 @@ void win_destroy(struct win *w) {
   wl_display_disconnect(w->display);
 
   free(w);
+}
+
+void win_show(struct win *w, uint32_t *pixels, int width, int height) {
+  if (w->image) wld_buffer_unreference(w->image);
+
+  /* Wraps the pixels without copying them. Only the pixman context is able to
+   * do this. The last argument is the length of a row in bytes. */
+  w->image = wld_import_buffer(wld_pixman_context, WLD_OBJECT_DATA,
+                               (union wld_object){.ptr = pixels}, width, height,
+                               WLD_FORMAT_XRGB8888, width * sizeof *pixels);
+  if (!w->image) die("could not import image");
+
+  canvas_draw(w);
 }
 
 bool win_wait(struct win *w) {
