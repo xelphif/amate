@@ -6,29 +6,39 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "core/layout.h"
+#include "core/view.h"
 #include "doc.h"
+#include "util.h"
 #include "win.h"
 
-/* Width of the page in pixels, until we have a view to decide it. */
+/* The zoom we start at: the width of a page in pixels. */
 #define PAGE_WIDTH 800
 
-/* Draw a page at `width` pixels wide, and store the height that keeps its
- * proportions. Returns an image for the caller to free, or NULL on failure. */
-static uint32_t *page_draw(struct doc *d, int number, int width, int *height) {
-  int64_t w, h; // in page units, unlike `width` and `height`
-  if (!doc_size(d, number, &w, &h)) return NULL;
+/* Draw every page that is at least partly within the window. */
+static void draw(struct win *w, struct doc *d, const struct layout *l,
+                 struct view v) {
+  int pages = doc_pages(d);
+  int left  = view_left(v, l);
 
-  *height = width * h / w;
+  win_begin(w);
 
-  uint32_t *pixels = malloc(sizeof *pixels * width * *height);
-  if (!pixels) return NULL;
+  for (int i = layout_pageat(l, v.y); i < pages; i++) {
+    int top = view_top(v, l, i);
+    if (top >= v.height) break; // this page and the rest are below the window
 
-  if (!doc_render(d, number, pixels, width, *height)) {
-    free(pixels);
-    return NULL;
+    int height = view_top(v, l, i + 1) - top;
+
+    uint32_t *buf = malloc(sizeof(uint32_t) * v.zoom * height);
+    if (!buf) die("could not allocate image buffer");
+
+    if (doc_render(d, i, buf, v.zoom, height))
+      win_image(w, buf, v.zoom, height, left, top);
+
+    free(buf);
   }
 
-  return pixels;
+  win_end(w);
 }
 
 int main(int argc, char *argv[]) {
@@ -40,32 +50,36 @@ int main(int argc, char *argv[]) {
   struct doc *d = doc_open(argv[1]);
   if (!d) return 1;
 
-  int       height;
-  uint32_t *pixels = page_draw(d, 0, PAGE_WIDTH, &height);
+  int pages = doc_pages(d);
 
-  doc_destroy(d);
-  if (!pixels) return 1;
+  struct layout *l = layout_init();
+  if (!doc_size(d, 0, &l->width, NULL)) return 1;
+  for (int i = 0; i < pages; i++) {
+    int64_t w, h;
+    if (!doc_size(d, i, &w, &h)) return 1;
+    layout_append(l, h * l->width / w);
+  }
+
+  struct view v = {.zoom = PAGE_WIDTH};
 
   struct win *w = win_init();
 
-  int last_width = 0, last_height = 0;
-
   do {
-    int win_width, win_height;
-    win_size(w, &win_width, &win_height);
+    int width, height;
+    win_size(w, &width, &height);
 
-    if (win_width != last_width || win_height != last_height) {
-      last_width  = win_width;
-      last_height = win_height;
+    if (v.width != width || v.height != height) {
+      v.width  = width;
+      v.height = height;
 
-      win_begin(w);
-      win_image(w, pixels, PAGE_WIDTH, height, 0, 0);
-      win_end(w);
+      v = view_scroll(v, l, 0, 0);
+      draw(w, d, l, v);
     }
   } while (win_wait(w));
 
   win_destroy(w);
-  free(pixels);
+  doc_destroy(d);
+  layout_destroy(l);
 
   return 0;
 }
