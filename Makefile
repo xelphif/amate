@@ -24,7 +24,7 @@ INC  := -Iinclude -Isrc
 CORE := src/vec.c $(wildcard src/core/*.c)
 HDR  := $(wildcard include/*.h src/*.h src/core/*.h test/*.h)
 
-PROTO := protocol/xdg-shell.c
+PROTO := protocol/xdg-shell.c protocol/xdg-decoration-unstable-v1.c
 SRC   := $(wildcard src/*.c src/core/*.c)
 
 # Every test/<name>_spec.c becomes bin/<name>
@@ -50,6 +50,8 @@ protocol/%.h:
 protocol/%.c:
 	@mkdir -p protocol
 	wayland-scanner private-code $(PROTO_DIR)/$(XML) $@
+
+protocol/xdg-decoration-unstable-v1.%: XML = unstable/xdg-decoration/xdg-decoration-unstable-v1.xml
 
 test: $(SPECS:%=run-%)
 san:  $(SPECS:%=run-%-san)

@@ -9,6 +9,7 @@
 #include <wld/wayland.h>
 #include <wld/wld.h>
 
+#include "xdg-decoration-unstable-v1.h"
 #include "xdg-shell.h"
 
 #include "util.h"
@@ -18,7 +19,7 @@
 #define DEFAULT_WIDTH  800
 #define DEFAULT_HEIGHT 600
 
-#define BACKGROUND 0xFF00FFFF
+#define BACKGROUND 0xFF000000
 
 struct win {
   /* connection, and the globals we bind from it */
@@ -26,10 +27,14 @@ struct win {
   struct wl_compositor *compositor;
   struct xdg_wm_base   *wm_base;
 
+  struct zxdg_decoration_manager_v1 *decoman;
+
   /* window: a surface, given the role of a toplevel by xdg-shell */
   struct wl_surface   *surface;
   struct xdg_surface  *xdg_surface;
   struct xdg_toplevel *toplevel;
+
+  struct zxdg_toplevel_decoration_v1 *deco;
 
   /* drawing: wld manages the buffers that we attach to the surface */
   struct wld_context  *wld_ctx;
@@ -73,6 +78,10 @@ static void registry_handle_global(void *data, struct wl_registry *registry,
   } else if (strcmp(interface, xdg_wm_base_interface.name) == 0) {
     w->wm_base = wl_registry_bind(registry, name, &xdg_wm_base_interface, 1);
     xdg_wm_base_add_listener(w->wm_base, &xdg_wm_base_listener, NULL);
+  } else if (strcmp(interface, zxdg_decoration_manager_v1_interface.name) ==
+             0) {
+    w->decoman = wl_registry_bind(registry, name,
+                                  &zxdg_decoration_manager_v1_interface, 1);
   }
 }
 
@@ -98,6 +107,9 @@ static void compositor_connect(struct win *w) {
 
   if (!w->compositor) die("compositor does not offer wl_compositor");
   if (!w->wm_base) die("compositor does not offer xdg_wm_base");
+
+  if (!w->decoman)
+    logmsg(LOG_WARN, "compositor does not offer zxdg_decoration_manager_v1");
 }
 
 /*
@@ -205,6 +217,13 @@ static void toplevel_init(struct win *w) {
   xdg_toplevel_set_title(w->toplevel, "pdf viewer");
   xdg_toplevel_set_app_id(w->toplevel, "amate");
 
+  if (w->decoman) {
+    w->deco = zxdg_decoration_manager_v1_get_toplevel_decoration(w->decoman,
+                                                                 w->toplevel);
+    zxdg_toplevel_decoration_v1_set_mode(
+        w->deco, ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+  }
+
   /* Committing without a buffer asks for the first configure. We may not attach
    * a buffer until it arrives. */
   wl_surface_commit(w->surface);
@@ -234,9 +253,13 @@ void win_destroy(struct win *w) {
   wld_destroy_renderer(w->wld_renderer);
   wld_destroy_context(w->wld_ctx);
 
+  if (w->deco) zxdg_toplevel_decoration_v1_destroy(w->deco);
+
   xdg_toplevel_destroy(w->toplevel);
   xdg_surface_destroy(w->xdg_surface);
   wl_surface_destroy(w->surface);
+
+  if (w->decoman) zxdg_decoration_manager_v1_destroy(w->decoman);
 
   xdg_wm_base_destroy(w->wm_base);
   wl_compositor_destroy(w->compositor);
