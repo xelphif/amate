@@ -3,6 +3,8 @@
  * Licensed under GNU Affero GPL v3 or later; see LICENSE.
  */
 
+#include <stdlib.h>
+
 #include "core/layout.h"
 #include "core/view.h"
 #include "invar.h"
@@ -13,7 +15,6 @@
 /* A page on paper is far wider in units than on screen in pixels. */
 #define MAX_PAGE_WIDTH  80000
 #define MAX_PAGE_HEIGHT 80000
-#define MAX_ZOOM        8000
 
 #define MAX_WINDOW 4000
 
@@ -40,13 +41,17 @@ static INVAR_GENERATOR(struct layout *, gen_layout, size_t *n) {
   return l;
 }
 
-/* Draw a view of the top left corner of the document. A page may not have more
- * pixels than units across, or some pixels would have no unit of their own. */
-static INVAR_GENERATOR(struct view, gen_view, const struct layout *l) {
-  int64_t max = l->width < MAX_ZOOM ? l->width : MAX_ZOOM;
+/* Draw a zoom within the limits. A page may not have more pixels than units
+ * across, or some pixels would have no unit of their own. */
+static INVAR_GENERATOR(int, gen_zoom, const struct layout *l) {
+  return invar_draw_range(ctx, clamp(VIEW_ZOOM_MIN, 1, l->width),
+                          clamp(VIEW_ZOOM_MAX, 1, l->width));
+}
 
+/* Draw a view of the top left corner of the document. */
+static INVAR_GENERATOR(struct view, gen_view, const struct layout *l) {
   return (struct view){
-      .zoom   = invar_draw_range(ctx, 1, max),
+      .zoom   = gen_zoom(ctx, l),
       .width  = invar_draw_range(ctx, 1, MAX_WINDOW),
       .height = invar_draw_range(ctx, 1, MAX_WINDOW),
   };
@@ -173,7 +178,7 @@ INVAR_PROPERTY(clamp_only_changes_what_is_outside) {
   struct view v = {
       .x      = invar_draw_range(ctx, -MAX_POSITION, MAX_POSITION),
       .y      = invar_draw_range(ctx, -MAX_POSITION, MAX_POSITION),
-      .zoom   = invar_draw_range(ctx, -MAX_ZOOM, MAX_ZOOM),
+      .zoom   = invar_draw_range(ctx, -2 * VIEW_ZOOM_MAX, 2 * VIEW_ZOOM_MAX),
       .width  = invar_draw_range(ctx, 1, MAX_WINDOW),
       .height = invar_draw_range(ctx, 1, MAX_WINDOW),
   };
@@ -193,7 +198,9 @@ INVAR_PROPERTY(clamp_only_changes_what_is_outside) {
              c.zoom, (long long)v.x, (long long)c.x, (long long)v.y,
              (long long)c.y);
 
-  if (c.zoom != clamp(v.zoom, 1, l->width)) return false;
+  int64_t zoom = clamp(v.zoom, VIEW_ZOOM_MIN, VIEW_ZOOM_MAX);
+
+  if (c.zoom != clamp(zoom, 1, l->width)) return false;
   if (c.x < 0 || x > limit_x || c.y < 0 || y > limit_y) return false;
 
   /* We may only have moved if we were outside, and then only to the limit. */
@@ -207,6 +214,87 @@ INVAR_PROPERTY(clamp_only_changes_what_is_outside) {
       && view_equal(view_clamp(c, l), c);
 }
 
+/* Draw a view of anywhere in the document. */
+static INVAR_GENERATOR(struct view, gen_place, const struct layout *l) {
+  struct view v = gen_view(ctx, l);
+
+  v.x = invar_draw_range(ctx, 0, l->width);
+  v.y = invar_draw_range(ctx, 0, layout_height(l));
+
+  return view_clamp(v, l);
+}
+
+/* Whether some of the document is out of view on both sides, so that no limit
+ * has decided where we are. */
+static bool is_free_x(struct view v, const struct layout *l) {
+  return view_left(v, l) < 0 && view_left(v, l) + v.zoom > v.width;
+}
+
+static bool is_free_y(struct view v, const struct layout *l, size_t n) {
+  return view_top(v, l, 0) < 0 && view_top(v, l, n) > v.height;
+}
+
+/* What is in the middle of the window stays there, give or take the two pixels
+ * that rounding may cost at each zoom. */
+INVAR_PROPERTY(zoom_keeps_the_middle) {
+  size_t         n;
+  struct layout *l = gen_layout(ctx, &n);
+  struct view    v = gen_place(ctx, l);
+  struct view    z = view_zoom(v, l, gen_zoom(ctx, l));
+
+  /* How far the middle is from the top left of the document. Each is scaled by
+   * the zoom of the other, so that we may compare them without dividing. */
+  int64_t vx = (v.width / 2 - view_left(v, l)) * z.zoom;
+  int64_t zx = (z.width / 2 - view_left(z, l)) * v.zoom;
+  int64_t vy = (v.height / 2 - view_top(v, l, 0)) * z.zoom;
+  int64_t zy = (z.height / 2 - view_top(z, l, 0)) * v.zoom;
+
+  int64_t slack = 2 * ((int64_t)v.zoom + z.zoom);
+
+  bool free_x = is_free_x(v, l) && is_free_x(z, l);
+  bool free_y = is_free_y(v, l, n) && is_free_y(z, l, n);
+
+  invar_note(ctx, "page width=%lld zoom=%d,%d window=%dx%d off by %lld,%lld",
+             (long long)l->width, v.zoom, z.zoom, v.width, v.height,
+             (long long)(zx - vx), (long long)(zy - vy));
+
+  return (!free_x || llabs(zx - vx) <= slack)
+      && (!free_y || llabs(zy - vy) <= slack);
+}
+
+/* A page that fits in the window grows and shrinks around its own middle. */
+INVAR_PROPERTY(zoom_keeps_a_page_centred) {
+  size_t         n;
+  struct layout *l = gen_layout(ctx, &n);
+  struct view    v = gen_view(ctx, l);
+  struct view    z = view_zoom(v, l, gen_zoom(ctx, l));
+
+  if (v.zoom >= v.width) return true;
+
+  /* Twice how far the middle of the page is from the middle of the window. */
+  int64_t off = 2 * view_left(z, l) + z.zoom - z.width;
+
+  invar_note(ctx, "page width=%lld zoom=%d,%d window=%d off by %lld/2",
+             (long long)l->width, v.zoom, z.zoom, v.width, (long long)off);
+
+  return llabs(off) <= 4;
+}
+
+/* Zooming back returns to exactly the same place, so that it never drifts. */
+INVAR_PROPERTY(zoom_is_undone) {
+  size_t         n;
+  struct layout *l     = gen_layout(ctx, &n);
+  struct view    v     = gen_place(ctx, l);
+  struct view    there = view_zoom(v, l, gen_zoom(ctx, l));
+  struct view    back  = view_zoom(there, l, v.zoom);
+
+  bool free_x = is_free_x(v, l) && is_free_x(there, l);
+  bool free_y = is_free_y(v, l, n) && is_free_y(there, l, n);
+
+  return back.zoom == v.zoom && (!free_x || back.x == v.x)
+      && (!free_y || back.y == v.y);
+}
+
 static const struct invar_property props[] = {
     INVAR_PROP(zoom_is_exact),
     INVAR_PROP(scroll_matches_model),
@@ -214,6 +302,9 @@ static const struct invar_property props[] = {
     INVAR_PROP(scroll_only_moves),
     INVAR_PROP(pages_keep_their_height),
     INVAR_PROP(clamp_only_changes_what_is_outside),
+    INVAR_PROP(zoom_keeps_the_middle),
+    INVAR_PROP(zoom_keeps_a_page_centred),
+    INVAR_PROP(zoom_is_undone),
     {0},
 };
 

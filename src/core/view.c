@@ -32,9 +32,11 @@ static int64_t limit(struct view v, const struct layout *l, int64_t units,
 }
 
 struct view view_clamp(struct view v, const struct layout *l) {
-  /* The limits below depend on the zoom, so it comes first. */
+  /* The limits below depend on the zoom, so it comes first. The width comes
+   * last and wins, or a pixel could be less than one unit. */
+  if (v.zoom < VIEW_ZOOM_MIN) v.zoom = VIEW_ZOOM_MIN;
+  if (v.zoom > VIEW_ZOOM_MAX) v.zoom = VIEW_ZOOM_MAX;
   if (v.zoom > l->width) v.zoom = l->width;
-  if (v.zoom < 1) v.zoom = 1;
 
   int64_t end = to_pixels(v, l, layout_height(l));
 
@@ -48,6 +50,24 @@ struct view view_clamp(struct view v, const struct layout *l) {
 struct view view_scroll(struct view v, const struct layout *l, int dx, int dy) {
   v.x = to_units(v, l, to_pixels(v, l, v.x) + dx);
   v.y = to_units(v, l, to_pixels(v, l, v.y) + dy);
+
+  return view_clamp(v, l);
+}
+
+/* Half a window covers less paper the further we zoom in. We go down half a
+ * window at the old zoom to find the middle, then back up half at the new. */
+struct view view_zoom(struct view v, const struct layout *l, int zoom) {
+  int64_t x = v.x + to_units(v, l, v.width / 2);
+  int64_t y = v.y + to_units(v, l, v.height / 2);
+
+  /* A page narrower than the window is centred in it, wherever `x` is. */
+  if (v.zoom < v.width) x = l->width / 2;
+
+  v.zoom = zoom;
+  v      = view_clamp(v, l); // for the zoom, as we are about to divide by it
+
+  v.x = x - to_units(v, l, v.width / 2);
+  v.y = y - to_units(v, l, v.height / 2);
 
   return view_clamp(v, l);
 }

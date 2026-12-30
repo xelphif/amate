@@ -11,6 +11,11 @@
 
 #include "layout.h"
 
+/* The narrowest and widest that a page may be drawn, in pixels. We draw whole
+ * pages, so the widest is limited by memory. */
+#define VIEW_ZOOM_MIN 100
+#define VIEW_ZOOM_MAX 4000
+
 /*
  * view: the part of a layout that the window shows.
  *   Positions on the paper are in units, as in layout.h, so that they survive a
@@ -20,7 +25,7 @@
 
 struct view {
   int64_t x, y;          // top left of the window on the paper, in units
-  int     zoom;          // width of a page in pixels, from 1 to layout's width
+  int     zoom;          // width of a page, in pixels
   int     width, height; // of the window, in pixels
 };
 
@@ -30,6 +35,10 @@ struct view view_clamp(struct view v, const struct layout *l);
 
 /* Move the window over the paper by some pixels, stopping at the ends. */
 struct view view_scroll(struct view v, const struct layout *l, int dx, int dy);
+
+/* Change the zoom, keeping the middle of the window where it is on the paper,
+ * unless that would go past an end. */
+struct view view_zoom(struct view v, const struct layout *l, int zoom);
 
 bool view_equal(struct view a, struct view b);
 
