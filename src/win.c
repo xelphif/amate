@@ -109,10 +109,21 @@ static void keyboard_handle_leave(void *data, struct wl_keyboard *keyboard,
   (void)data, (void)keyboard, (void)serial, (void)surface;
 }
 
+/* Wayland numbers keys as Linux does, which is 8 lower than xkb. */
 static void keyboard_handle_key(void *data, struct wl_keyboard *keyboard,
                                 uint32_t serial, uint32_t time, uint32_t key,
                                 uint32_t state) {
-  (void)data, (void)keyboard, (void)serial, (void)time, (void)key, (void)state;
+  (void)keyboard, (void)serial, (void)time;
+
+  struct win *w = data;
+
+  if (state != WL_KEYBOARD_KEY_STATE_PRESSED) return;
+
+  xkb_keysym_t sym = xkb_state_key_get_one_sym(w->xkb_state, key + 8);
+
+  char name[64];
+  xkb_keysym_get_name(sym, name, sizeof name);
+  logmsg(LOG_INFO, "key pressed: %s", name);
 }
 
 static void keyboard_handle_modifiers(void *data, struct wl_keyboard *keyboard,
