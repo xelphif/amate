@@ -21,16 +21,22 @@ struct win *win_init(void);
 /* Close the window, disconnect, and free `w`. */
 void win_destroy(struct win *w);
 
-/* Show an image in the top left corner of the window, in place of the last one.
- * Each pixel is 0xXXRRGGBB, with no padding between rows. We do not copy them,
- * so they must last until the next image or the end of the window. */
-void win_show(struct win *w, uint32_t *pixels, int width, int height);
-
 /* Sleep until the compositor sends events, then handle them. Returns false once
  * the window is closed or the connection is lost. */
 bool win_wait(struct win *w);
 
 /* The size of the window in pixels. */
 void win_size(const struct win *w, int *width, int *height);
+
+/* Start a frame, filled with the background. */
+void win_begin(struct win *w);
+
+/* Copy an image into the frame with its top left corner at `x`, `y`, which may
+ * lie outside the window. The pixels are only read during the call. */
+void win_image(struct win *w, uint32_t *pixels, int width, int height, int x,
+               int y);
+
+/* Show the frame. */
+void win_end(struct win *w);
 
 #endif

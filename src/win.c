@@ -41,7 +41,6 @@ struct win {
   struct wld_context  *wld_ctx;
   struct wld_renderer *wld_renderer;
   struct wld_surface  *wld_surface;
-  struct wld_buffer   *image; // what we show, or NULL before the first one
 
   int32_t width;
   int32_t height;
@@ -127,36 +126,6 @@ static void canvas_init(struct win *w) {
   if (!w->wld_renderer) die("could not create wld_renderer");
 }
 
-static int32_t min(int32_t a, int32_t b) { return a < b ? a : b; }
-
-/* Draw a frame and show it: the background, then the image over it, cut off
- * where it does not fit. */
-static void canvas_draw(struct win *w) {
-  /* wld reuses its buffers, and the compositor only updates what we mark as
-   * damaged. We redraw everything, so we mark everything. */
-  pixman_region32_t damage;
-  pixman_region32_init_rect(&damage, 0, 0, w->width, w->height);
-  bool ready = wld_surface_damage(w->wld_surface, &damage);
-  pixman_region32_fini(&damage);
-  if (!ready) die("failed to damage wld_surface");
-
-  if (!wld_set_target_surface(w->wld_renderer, w->wld_surface))
-    die("failed to set target wld_surface");
-
-  wld_fill_rectangle(w->wld_renderer, BACKGROUND, 0, 0, w->width, w->height);
-
-  /* The destination comes before the source, as in memcpy. */
-  if (w->image)
-    wld_copy_rectangle(w->wld_renderer, w->image, 0, 0, 0, 0,
-                       min(w->image->width, w->width),
-                       min(w->image->height, w->height));
-
-  wld_flush(w->wld_renderer);
-
-  /* Attaches the buffer, sends the damage, and commits the surface. */
-  if (!wld_swap(w->wld_surface)) die("wld_swap failed");
-}
-
 /* Replace the wld surface with one that fits the window, which must have a size
  * by now. A wld surface cannot change its own size. */
 static void canvas_resize(struct win *w) {
@@ -171,19 +140,13 @@ static void canvas_resize(struct win *w) {
  * window: the toplevel and its events
  */
 
-/* Marks the end of a configure sequence, which we must acknowledge. The size is
- * final by now, so this is where we draw, for the first frame too. */
+/* Marks the end of a configure sequence, which we must acknowledge before we
+ * draw at the new size. */
 static void xdg_surface_handle_configure(void               *data,
                                          struct xdg_surface *xdg_surface,
                                          uint32_t            serial) {
+  (void)data;
   xdg_surface_ack_configure(xdg_surface, serial);
-
-  struct win *w = data;
-  if (w->resized) {
-    canvas_resize(w);
-    canvas_draw(w);
-    w->resized = false;
-  }
 }
 
 static const struct xdg_surface_listener xdg_surface_listener = {
@@ -248,7 +211,7 @@ static void toplevel_init(struct win *w) {
   }
 
   /* Committing without a buffer asks for the first configure, and we may not
-   * attach one until it arrives. The first frame is drawn in the roundtrip. */
+   * attach one until it arrives. We have a size once the roundtrip is done. */
   wl_surface_commit(w->surface);
   wl_display_roundtrip(w->display);
 }
@@ -272,7 +235,6 @@ struct win *win_init(void) {
 
 /* Each object is destroyed before the ones it depends on. */
 void win_destroy(struct win *w) {
-  if (w->image) wld_buffer_unreference(w->image);
   if (w->wld_surface) wld_destroy_surface(w->wld_surface);
   wld_destroy_renderer(w->wld_renderer);
   wld_destroy_context(w->wld_ctx);
@@ -292,19 +254,6 @@ void win_destroy(struct win *w) {
   free(w);
 }
 
-void win_show(struct win *w, uint32_t *pixels, int width, int height) {
-  if (w->image) wld_buffer_unreference(w->image);
-
-  /* Wraps the pixels without copying them. Only the pixman context is able to
-   * do this. The last argument is the length of a row in bytes. */
-  w->image = wld_import_buffer(wld_pixman_context, WLD_OBJECT_DATA,
-                               (union wld_object){.ptr = pixels}, width, height,
-                               WLD_FORMAT_XRGB8888, width * sizeof *pixels);
-  if (!w->image) die("could not import image");
-
-  canvas_draw(w);
-}
-
 bool win_wait(struct win *w) {
   if (wl_display_dispatch(w->display) == -1) {
     logmsg(LOG_ERR, "lost connection to the compositor");
@@ -317,4 +266,47 @@ bool win_wait(struct win *w) {
 void win_size(const struct win *w, int *width, int *height) {
   *width  = w->width;
   *height = w->height;
+}
+
+void win_begin(struct win *w) {
+  if (w->resized) { // always true for the first frame
+    canvas_resize(w);
+    w->resized = false;
+  }
+
+  /* wld reuses its buffers, and the compositor only updates what we mark as
+   * damaged. We redraw everything, so we mark everything. */
+  pixman_region32_t damage;
+  pixman_region32_init_rect(&damage, 0, 0, w->width, w->height);
+  bool ready = wld_surface_damage(w->wld_surface, &damage);
+  pixman_region32_fini(&damage);
+  if (!ready) die("failed to damage wld_surface");
+
+  if (!wld_set_target_surface(w->wld_renderer, w->wld_surface))
+    die("failed to set target wld_surface");
+
+  wld_fill_rectangle(w->wld_renderer, BACKGROUND, 0, 0, w->width, w->height);
+}
+
+void win_image(struct win *w, uint32_t *pixels, int width, int height, int x,
+               int y) {
+  /* Wraps the pixels without copying them. Only the pixman context is able to
+   * do this. The last argument is the length of a row in bytes. */
+  struct wld_buffer *image = wld_import_buffer(
+      wld_pixman_context, WLD_OBJECT_DATA, (union wld_object){.ptr = pixels},
+      width, height, WLD_FORMAT_XRGB8888, width * sizeof *pixels);
+  if (!image) die("could not import image");
+
+  /* The destination comes before the source, as in memcpy. Whatever falls
+   * outside the window is cut off. */
+  wld_copy_rectangle(w->wld_renderer, image, x, y, 0, 0, width, height);
+
+  wld_buffer_unreference(image);
+}
+
+void win_end(struct win *w) {
+  wld_flush(w->wld_renderer);
+
+  /* Attaches the buffer, sends the damage, and commits the surface. */
+  if (!wld_swap(w->wld_surface)) die("wld_swap failed");
 }

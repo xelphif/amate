@@ -47,12 +47,23 @@ int main(int argc, char *argv[]) {
   if (!pixels) return 1;
 
   struct win *w = win_init();
-  win_show(w, pixels, PAGE_WIDTH, height);
 
-  while (win_wait(w)) {
-  }
+  int last_width = 0, last_height = 0;
 
-  /* The window reads the pixels for as long as it is open. */
+  do {
+    int win_width, win_height;
+    win_size(w, &win_width, &win_height);
+
+    if (win_width != last_width || win_height != last_height) {
+      last_width  = win_width;
+      last_height = win_height;
+
+      win_begin(w);
+      win_image(w, pixels, PAGE_WIDTH, height, 0, 0);
+      win_end(w);
+    }
+  } while (win_wait(w));
+
   win_destroy(w);
   free(pixels);
 
