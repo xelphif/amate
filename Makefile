@@ -1,6 +1,8 @@
-# make        build and run every specification
+# make        build bin/amate
+# make debug  build bin/amate-san, under ASan and UBSan
+# make test   build and run every specification
 # make san    the same, under ASan and UBSan
-# make clean  remove bin/
+# make clean  remove bin/ and protocol/
 #
 # Pass arguments to the specifications with ARGS:
 #   make san ARGS='pageat_finds_every_unit -t 10000'
@@ -11,12 +13,43 @@ CFLAGS ?= -O2 -g -Wall -Wextra
 SAN    := -O1 -fsanitize=address,undefined -fno-sanitize-recover=all \
           -fno-omit-frame-pointer
 
-INC  := -Iinclude -Isrc -Itest
+# These run only when a recipe uses them, so that the specifications build
+# without any of the libraries
+PKGS     := wayland-client
+PKG_FLAGS = $(shell pkg-config --cflags $(PKGS))
+PKG_LIBS  = $(shell pkg-config --libs $(PKGS))
+PROTO_DIR = $(shell pkg-config --variable=pkgdatadir wayland-protocols)
+
+INC  := -Iinclude -Isrc -Isrc/core
 CORE := src/vec.c $(wildcard src/core/*.c)
-HDR  := $(wildcard include/*.h src/core/*.h test/*.h)
+HDR  := $(wildcard include/*.h src/*.h src/core/*.h test/*.h)
+
+PROTO := protocol/xdg-shell.c
+SRC   := $(wildcard src/*.c src/core/*.c)
 
 # Every test/<name>_spec.c becomes bin/<name>
 SPECS := $(patsubst test/%_spec.c,%,$(wildcard test/*_spec.c))
+
+amate: bin/amate
+debug: bin/amate-san
+
+bin/amate-san: CFLAGS += $(SAN)
+
+bin/amate bin/amate-san: $(SRC) $(PROTO) $(PROTO:.c=.h) $(HDR) Makefile
+	@mkdir -p bin
+	$(CC) $(CSTD) $(CFLAGS) $(INC) -Iprotocol $(PKG_FLAGS) \
+		$(filter %.c,$^) $(PKG_LIBS) -o $@
+
+# Where each protocol lives within wayland-protocols
+protocol/xdg-shell.%: XML = stable/xdg-shell/xdg-shell.xml
+
+protocol/%.h:
+	@mkdir -p protocol
+	wayland-scanner client-header $(PROTO_DIR)/$(XML) $@
+
+protocol/%.c:
+	@mkdir -p protocol
+	wayland-scanner private-code $(PROTO_DIR)/$(XML) $@
 
 test: $(SPECS:%=run-%)
 san:  $(SPECS:%=run-%-san)
@@ -26,16 +59,16 @@ run-%: bin/%
 
 bin/%-san: test/%_spec.c test/invar.c $(CORE) $(HDR) Makefile
 	@mkdir -p bin
-	$(CC) $(CSTD) $(CFLAGS) $(SAN) $(INC) $(filter %.c,$^) -o $@
+	$(CC) $(CSTD) $(CFLAGS) $(SAN) $(INC) -Itest $(filter %.c,$^) -o $@
 
 bin/%: test/%_spec.c test/invar.c $(CORE) $(HDR) Makefile
 	@mkdir -p bin
-	$(CC) $(CSTD) $(CFLAGS) $(INC) $(filter %.c,$^) -o $@
+	$(CC) $(CSTD) $(CFLAGS) $(INC) -Itest $(filter %.c,$^) -o $@
 
 clean:
-	rm -rf bin
+	rm -rf bin protocol
 
 # Keep the binaries, so that a failure can be rerun by hand
 .SECONDARY:
 
-.PHONY: test san clean
+.PHONY: amate debug test san clean

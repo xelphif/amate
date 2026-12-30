@@ -1,6 +1,7 @@
 -std=gnu23
 -Iinclude
 -Isrc
+-Iprotocol
 -Wall
 -Wextra
 -Wpedantic
