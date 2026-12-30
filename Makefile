@@ -20,7 +20,7 @@ PKG_FLAGS = $(shell pkg-config --cflags $(PKGS))
 PKG_LIBS  = $(shell pkg-config --libs $(PKGS))
 PROTO_DIR = $(shell pkg-config --variable=pkgdatadir wayland-protocols)
 
-INC  := -Iinclude -Isrc -Isrc/core
+INC  := -Iinclude -Isrc
 CORE := src/vec.c $(wildcard src/core/*.c)
 HDR  := $(wildcard include/*.h src/*.h src/core/*.h test/*.h)
 

@@ -3,7 +3,12 @@
  * Licensed under GNU Affero GPL v3 or later; see LICENSE.
  */
 
+#ifndef WIN_H
+#define WIN_H
+
 struct win;
 
 struct win *win_init(void);
 void        win_destroy(struct win *w);
+
+#endif

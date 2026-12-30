@@ -77,7 +77,6 @@ static void xdg_toplevel_handle_configure(void                *data,
                                           struct xdg_toplevel *toplevel,
                                           int32_t width, int32_t height,
                                           struct wl_array *states) {
-
   (void)data, (void)toplevel, (void)states;
 
   logmsg(LOG_INFO, "toplevel dimensions: %d:%d", width, height);
@@ -85,7 +84,6 @@ static void xdg_toplevel_handle_configure(void                *data,
 
 static void xdg_toplevel_handle_close(void                *data,
                                       struct xdg_toplevel *xdg_toplevel) {
-
   (void)data, (void)xdg_toplevel;
 
   logmsg(LOG_INFO, "toplevel close handle called");

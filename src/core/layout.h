@@ -3,6 +3,9 @@
  * Licensed under GNU Affero GPL v3 or later; see LICENSE.
  */
 
+#ifndef LAYOUT_H
+#define LAYOUT_H
+
 #include <stddef.h>
 #include <stdint.h>
 
@@ -16,3 +19,5 @@ void           layout_free(struct layout *l);
 int64_t layout_height(const struct layout *l);
 void    layout_append(struct layout *l, int64_t h);
 size_t  layout_pageat(const struct layout *l, int64_t h);
+
+#endif
