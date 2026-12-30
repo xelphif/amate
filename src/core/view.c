@@ -54,6 +54,18 @@ struct view view_scroll(struct view v, const struct layout *l, int dx, int dy) {
   return view_clamp(v, l);
 }
 
+struct view view_goto_top(struct view v, const struct layout *l) {
+  v.y = l->edges[0];
+
+  return v;
+}
+
+struct view view_goto_bottom(struct view v, const struct layout *l) {
+  v.y = to_units(v, l, to_pixels(v, l, layout_height(l)) - v.height);
+
+  return v;
+}
+
 /* Half a window covers less paper the further we zoom in. We go down half a
  * window at the old zoom to find the middle, then back up half at the new. */
 struct view view_zoom(struct view v, const struct layout *l, int zoom) {
@@ -87,4 +99,8 @@ int64_t view_left(struct view v, const struct layout *l) {
  * it moves. */
 int64_t view_top(struct view v, const struct layout *l, size_t page) {
   return to_pixels(v, l, l->edges[page]) - to_pixels(v, l, v.y);
+}
+
+size_t view_pageat(struct view v, const struct layout *l) {
+  return layout_pageat(l, v.y);
 }

@@ -36,6 +36,12 @@ struct view view_clamp(struct view v, const struct layout *l);
 /* Move the window over the paper by some pixels, stopping at the ends. */
 struct view view_scroll(struct view v, const struct layout *l, int dx, int dy);
 
+/* Move the window to topmost edge. */
+struct view view_goto_top(struct view v, const struct layout *l);
+
+/* Move the window to bottommost edge. */
+struct view view_goto_bottom(struct view v, const struct layout *l);
+
 /* Change the zoom, keeping the middle of the window where it is on the paper,
  * unless that would go past an end. */
 struct view view_zoom(struct view v, const struct layout *l, int zoom);
@@ -49,5 +55,7 @@ int64_t view_left(struct view v, const struct layout *l);
 /* Where the top of a page goes in the window, in pixels. It is negative once
  * the top is out of view. The number of pages gives the end of the document. */
 int64_t view_top(struct view v, const struct layout *l, size_t page);
+
+size_t view_pageat(struct view v, const struct layout *l);
 
 #endif

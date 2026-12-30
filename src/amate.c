@@ -26,7 +26,7 @@ static void draw(struct win *w, struct doc *d, const struct layout *l,
 
   win_begin(w);
 
-  for (int i = layout_pageat(l, v.y); i < pages; i++) {
+  for (int i = view_pageat(v, l); i < pages; i++) {
     int top = view_top(v, l, i);
     if (top >= v.height) break; // this page and the rest are below the window
 
@@ -92,6 +92,8 @@ int main(int argc, char *argv[]) {
       case 'l': next = view_scroll(next, l, SCROLL, 0); break;
       case 'd': next = view_scroll(next, l, 0, next.height / 2); break;
       case 'u': next = view_scroll(next, l, 0, -next.height / 2); break;
+      case 'G': next = view_goto_top(next, l); break;
+      case 'g': next = view_goto_bottom(next, l); break;
       case '+': next = view_zoom(next, l, next.zoom * 11 / 10); break;
       case '-': next = view_zoom(next, l, next.zoom * 10 / 11); break;
       case '=': next = view_zoom(next, l, PAGE_WIDTH); break;
