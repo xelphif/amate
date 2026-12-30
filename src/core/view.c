@@ -55,15 +55,15 @@ struct view view_scroll(struct view v, const struct layout *l, int dx, int dy) {
 }
 
 struct view view_goto_top(struct view v, const struct layout *l) {
-  v.y = l->edges[0];
+  v.y = 0;
 
-  return v;
+  return view_clamp(v, l);
 }
 
 struct view view_goto_bottom(struct view v, const struct layout *l) {
-  v.y = to_units(v, l, to_pixels(v, l, layout_height(l)) - v.height);
+  v.y = layout_height(l); // past the limit, which brings it back
 
-  return v;
+  return view_clamp(v, l);
 }
 
 /* Half a window covers less paper the further we zoom in. We go down half a

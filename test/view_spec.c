@@ -295,6 +295,33 @@ INVAR_PROPERTY(zoom_is_undone) {
       && (!free_y || back.y == v.y);
 }
 
+/* The first page is as high as it goes, or the last page as low. */
+INVAR_PROPERTY(goto_reaches_the_ends) {
+  size_t         n;
+  struct layout *l = gen_layout(ctx, &n);
+  struct view    v = gen_place(ctx, l);
+
+  struct view top    = view_goto_top(v, l);
+  struct view bottom = view_goto_bottom(v, l);
+
+  bool fits = view_top(top, l, n) <= v.height;
+
+  return view_top(top, l, 0) == 0
+      && (fits ? view_top(bottom, l, 0) == 0
+               : view_top(bottom, l, n) == v.height);
+}
+
+/* The page we are on starts at or above the top of the window, and ends at or
+ * below it. */
+INVAR_PROPERTY(pageat_is_at_the_top) {
+  size_t         n;
+  struct layout *l = gen_layout(ctx, &n);
+  struct view    v = gen_place(ctx, l);
+  size_t         i = view_pageat(v, l);
+
+  return i < n && view_top(v, l, i) <= 0 && view_top(v, l, i + 1) >= 0;
+}
+
 static const struct invar_property props[] = {
     INVAR_PROP(zoom_is_exact),
     INVAR_PROP(scroll_matches_model),
@@ -305,6 +332,8 @@ static const struct invar_property props[] = {
     INVAR_PROP(zoom_keeps_the_middle),
     INVAR_PROP(zoom_keeps_a_page_centred),
     INVAR_PROP(zoom_is_undone),
+    INVAR_PROP(goto_reaches_the_ends),
+    INVAR_PROP(pageat_is_at_the_top),
     {0},
 };
 

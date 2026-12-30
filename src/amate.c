@@ -92,8 +92,8 @@ int main(int argc, char *argv[]) {
       case 'l': next = view_scroll(next, l, SCROLL, 0); break;
       case 'd': next = view_scroll(next, l, 0, next.height / 2); break;
       case 'u': next = view_scroll(next, l, 0, -next.height / 2); break;
-      case 'G': next = view_goto_top(next, l); break;
-      case 'g': next = view_goto_bottom(next, l); break;
+      case 'g': next = view_goto_top(next, l); break;
+      case 'G': next = view_goto_bottom(next, l); break;
       case '+': next = view_zoom(next, l, next.zoom * 11 / 10); break;
       case '-': next = view_zoom(next, l, next.zoom * 10 / 11); break;
       case '=': next = view_zoom(next, l, PAGE_WIDTH); break;
