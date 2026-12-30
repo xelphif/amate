@@ -1,0 +1,8 @@
+-std=gnu23
+-Iinclude
+-Isrc
+-Wall
+-Wextra
+-Wpedantic
+-Wshadow
+-Wstrict-prototypes
