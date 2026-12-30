@@ -51,6 +51,10 @@ struct view view_goto_bottom(struct view v, const struct layout *l);
  * unless that would go past an end. */
 struct view view_zoom(struct view v, const struct layout *l, int zoom);
 
+/* The same, but larger by a percentage of what the zoom is now. A negative one
+ * undoes the positive: 10 multiplies the zoom by 1.1, and -10 divides it. */
+struct view view_zoom_by(struct view v, const struct layout *l, int percent);
+
 bool view_equal(struct view a, struct view b);
 
 /* Where the left of every page goes in the window, in pixels. Pages narrower

@@ -18,6 +18,9 @@
 /* How far a key scrolls, in pixels. */
 #define SCROLL 60
 
+/* How much a key zooms, in percent. */
+#define ZOOM_STEP 10
+
 /* Draw every page that is at least partly within the window. */
 static void draw(struct win *w, struct doc *d, const struct layout *l,
                  struct view v) {
@@ -88,8 +91,8 @@ int main(int argc, char *argv[]) {
       case 'u': next = view_scroll(next, l, 0, -next.height / 2); break;
       case 'g': next = view_goto_top(next, l); break;
       case 'G': next = view_goto_bottom(next, l); break;
-      case '+': next = view_zoom(next, l, next.zoom * 11 / 10); break;
-      case '-': next = view_zoom(next, l, next.zoom * 10 / 11); break;
+      case '+': next = view_zoom_by(next, l, ZOOM_STEP); break;
+      case '-': next = view_zoom_by(next, l, -ZOOM_STEP); break;
       case '=': next = view_zoom(next, l, PAGE_WIDTH); break;
       }
     }

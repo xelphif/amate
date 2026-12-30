@@ -301,6 +301,29 @@ INVAR_PROPERTY(zoom_is_undone) {
       && (!free_y || back.y == v.y);
 }
 
+/* Zooming in by some steps and out by as many returns to the same zoom, unless
+ * we reached the limit on the way. */
+INVAR_PROPERTY(zoom_steps_are_undone) {
+  size_t         n;
+  struct layout *l = gen_layout(ctx, &n);
+  struct view    v = gen_view(ctx, l);
+
+  int percent = invar_draw_range(ctx, 1, 100);
+  int steps   = invar_draw_range(ctx, 1, 10);
+
+  struct view z = v;
+  for (int i = 0; i < steps; i++) z = view_zoom_by(z, l, percent);
+  if (z.zoom == clamp(VIEW_ZOOM_MAX, 1, l->width)) return true;
+
+  int most = z.zoom;
+  for (int i = 0; i < steps; i++) z = view_zoom_by(z, l, -percent);
+
+  invar_note(ctx, "percent=%d steps=%d zoom=%d,%d,%d", percent, steps, v.zoom,
+             most, z.zoom);
+
+  return z.zoom == v.zoom;
+}
+
 /* The first page is as high as it goes, or the last page as low. */
 INVAR_PROPERTY(goto_reaches_the_ends) {
   size_t         n;
@@ -334,16 +357,18 @@ INVAR_PROPERTY(changes_stay_within_limits) {
   struct layout *l = gen_layout(ctx, &n);
   struct view    v = gen_place(ctx, l);
 
-  int width  = invar_draw_range(ctx, 1, MAX_WINDOW);
-  int height = invar_draw_range(ctx, 1, MAX_WINDOW);
-  int zoom   = invar_draw_range(ctx, 0, 2 * VIEW_ZOOM_MAX);
+  int width   = invar_draw_range(ctx, 1, MAX_WINDOW);
+  int height  = invar_draw_range(ctx, 1, MAX_WINDOW);
+  int zoom    = invar_draw_range(ctx, 0, 2 * VIEW_ZOOM_MAX);
+  int percent = invar_draw_range(ctx, -100, 100);
 
   return is_within_limits(view_resize(v, l, width, height), l)
       && is_within_limits(view_scroll(v, l, gen_scroll(ctx), gen_scroll(ctx)),
                           l)
       && is_within_limits(view_goto_top(v, l), l)
       && is_within_limits(view_goto_bottom(v, l), l)
-      && is_within_limits(view_zoom(v, l, zoom), l);
+      && is_within_limits(view_zoom(v, l, zoom), l)
+      && is_within_limits(view_zoom_by(v, l, percent), l);
 }
 
 static const struct invar_property props[] = {
@@ -356,6 +381,7 @@ static const struct invar_property props[] = {
     INVAR_PROP(zoom_keeps_the_middle),
     INVAR_PROP(zoom_keeps_a_page_centred),
     INVAR_PROP(zoom_is_undone),
+    INVAR_PROP(zoom_steps_are_undone),
     INVAR_PROP(goto_reaches_the_ends),
     INVAR_PROP(pageat_is_at_the_top),
     INVAR_PROP(changes_stay_within_limits),

@@ -3,6 +3,8 @@
  * Licensed under GNU Affero GPL v3 or later; see LICENSE.
  */
 
+#include <stdlib.h>
+
 #include "view.h"
 
 /*
@@ -31,13 +33,20 @@ static int64_t limit(struct view v, const struct layout *l, int64_t units,
   return units;
 }
 
-/* Bring a view back within its limits, after changing any part of it. */
+/* The nearest zoom that we can draw. The width comes last and wins, or a pixel
+ * could be less than one unit. */
+static int limit_zoom(const struct layout *l, int zoom) {
+  if (zoom < VIEW_ZOOM_MIN) zoom = VIEW_ZOOM_MIN;
+  if (zoom > VIEW_ZOOM_MAX) zoom = VIEW_ZOOM_MAX;
+  if (zoom > l->width) zoom = l->width;
+
+  return zoom;
+}
+
+/* Bring a view back within its limits, after changing any part of it. How far
+ * it may go depends on the zoom, so that comes first. */
 static struct view clamp(struct view v, const struct layout *l) {
-  /* The limits below depend on the zoom, so it comes first. The width comes
-   * last and wins, or a pixel could be less than one unit. */
-  if (v.zoom < VIEW_ZOOM_MIN) v.zoom = VIEW_ZOOM_MIN;
-  if (v.zoom > VIEW_ZOOM_MAX) v.zoom = VIEW_ZOOM_MAX;
-  if (v.zoom > l->width) v.zoom = l->width;
+  v.zoom = limit_zoom(l, v.zoom);
 
   int64_t end = to_pixels(v, l, layout_height(l));
 
@@ -84,13 +93,22 @@ struct view view_zoom(struct view v, const struct layout *l, int zoom) {
   /* A page narrower than the window is centred in it, wherever `x` is. */
   if (v.zoom < v.width) x = l->width / 2;
 
-  v.zoom = zoom;
-  v      = clamp(v, l); // for the zoom, as we are about to divide by it
+  v.zoom = limit_zoom(l, zoom); // the zoom we get, not the one we asked for
 
   v.x = x - to_units(v, l, v.width / 2);
   v.y = y - to_units(v, l, v.height / 2);
 
   return clamp(v, l);
+}
+
+/* Adding half of what we divide by rounds to the nearest pixel. Rounding down
+ * would lose a little of the zoom each time, in both directions. */
+struct view view_zoom_by(struct view v, const struct layout *l, int percent) {
+  int scale = 100 + abs(percent);
+  int zoom  = percent < 0 ? (v.zoom * 100 + scale / 2) / scale
+                          : (v.zoom * scale + 50) / 100;
+
+  return view_zoom(v, l, zoom);
 }
 
 bool view_equal(struct view a, struct view b) {
