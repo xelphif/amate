@@ -10,7 +10,7 @@
 
 /*
  * win: a single window on a Wayland compositor.
- *   Everything specific to Wayland and wld stays within win.c.
+ *   Everything specific to Wayland, wld and xkb stays within win.c.
  */
 
 struct win;

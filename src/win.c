@@ -5,10 +5,13 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
 #include <wayland-client.h>
 #include <wld/pixman.h>
 #include <wld/wayland.h>
 #include <wld/wld.h>
+#include <xkbcommon/xkbcommon.h>
 
 #include "xdg-decoration-unstable-v1.h"
 #include "xdg-shell.h"
@@ -46,6 +49,12 @@ struct win {
   struct wl_seat     *seat;
   struct wl_keyboard *keyboard; // NULL while there is none
 
+  /* xkb turns the number of a key into its meaning. The keymap is the layout,
+   * and the state is which modifiers are held. */
+  struct xkb_context *xkb_ctx;
+  struct xkb_keymap  *xkb_keymap;
+  struct xkb_state   *xkb_state;
+
   int32_t width;
   int32_t height;
 
@@ -57,6 +66,82 @@ struct win {
  * input: the seat and its keyboard
  */
 
+/* The compositor shares the layout as text in a file. It is sent before any
+ * key, and again whenever the layout changes. */
+static void keyboard_handle_keymap(void *data, struct wl_keyboard *keyboard,
+                                   uint32_t format, int32_t fd, uint32_t size) {
+  (void)keyboard;
+
+  struct win *w = data;
+
+  if (format != WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1)
+    die("keymap has an unknown format");
+
+  char *text = mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
+  if (text == MAP_FAILED) die("could not map keymap");
+
+  struct xkb_keymap *keymap = xkb_keymap_new_from_string(
+      w->xkb_ctx, text, XKB_KEYMAP_FORMAT_TEXT_V1, XKB_KEYMAP_COMPILE_NO_FLAGS);
+  munmap(text, size);
+  close(fd);
+  if (!keymap) die("could not read keymap");
+
+  struct xkb_state *state = xkb_state_new(keymap);
+  if (!state) die("could not create xkb_state");
+
+  /* These do nothing to NULL, which is what we have the first time. */
+  xkb_state_unref(w->xkb_state);
+  xkb_keymap_unref(w->xkb_keymap);
+
+  w->xkb_state  = state;
+  w->xkb_keymap = keymap;
+}
+
+/* We gained the focus. Keys that were already held are not meant for us. */
+static void keyboard_handle_enter(void *data, struct wl_keyboard *keyboard,
+                                  uint32_t serial, struct wl_surface *surface,
+                                  struct wl_array *keys) {
+  (void)data, (void)keyboard, (void)serial, (void)surface, (void)keys;
+}
+
+static void keyboard_handle_leave(void *data, struct wl_keyboard *keyboard,
+                                  uint32_t serial, struct wl_surface *surface) {
+  (void)data, (void)keyboard, (void)serial, (void)surface;
+}
+
+static void keyboard_handle_key(void *data, struct wl_keyboard *keyboard,
+                                uint32_t serial, uint32_t time, uint32_t key,
+                                uint32_t state) {
+  (void)data, (void)keyboard, (void)serial, (void)time, (void)key, (void)state;
+}
+
+static void keyboard_handle_modifiers(void *data, struct wl_keyboard *keyboard,
+                                      uint32_t serial, uint32_t depressed,
+                                      uint32_t latched, uint32_t locked,
+                                      uint32_t group) {
+  (void)keyboard, (void)serial;
+
+  struct win *w = data;
+
+  xkb_state_update_mask(w->xkb_state, depressed, latched, locked, 0, 0, group);
+}
+
+/* How fast a held key should repeat, which is left to us to do. */
+static void keyboard_handle_repeat_info(void               *data,
+                                        struct wl_keyboard *keyboard,
+                                        int32_t rate, int32_t delay) {
+  (void)data, (void)keyboard, (void)rate, (void)delay;
+}
+
+static const struct wl_keyboard_listener keyboard_listener = {
+    .keymap      = keyboard_handle_keymap,
+    .enter       = keyboard_handle_enter,
+    .leave       = keyboard_handle_leave,
+    .key         = keyboard_handle_key,
+    .modifiers   = keyboard_handle_modifiers,
+    .repeat_info = keyboard_handle_repeat_info,
+};
+
 /* Sent at the start, and again when a device is plugged in or taken away. */
 static void seat_handle_capabilities(void *data, struct wl_seat *seat,
                                      uint32_t capabilities) {
@@ -66,6 +151,7 @@ static void seat_handle_capabilities(void *data, struct wl_seat *seat,
 
   if (present && !w->keyboard) {
     w->keyboard = wl_seat_get_keyboard(seat);
+    wl_keyboard_add_listener(w->keyboard, &keyboard_listener, w);
     logmsg(LOG_INFO, "keyboard found");
   } else if (!present && w->keyboard) {
     wl_keyboard_release(w->keyboard);
@@ -262,6 +348,10 @@ struct win *win_init(void) {
   struct win *w = calloc(1, sizeof(struct win));
   if (!w) die("failed to allocate win struct");
 
+  /* The keymap may arrive as soon as we connect. */
+  w->xkb_ctx = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+  if (!w->xkb_ctx) die("could not create xkb_context");
+
   compositor_connect(w);
   canvas_init(w);
   toplevel_init(w);
@@ -275,6 +365,10 @@ struct win *win_init(void) {
 void win_destroy(struct win *w) {
   if (w->keyboard) wl_keyboard_release(w->keyboard);
   if (w->seat) wl_seat_destroy(w->seat);
+
+  xkb_state_unref(w->xkb_state);
+  xkb_keymap_unref(w->xkb_keymap);
+  xkb_context_unref(w->xkb_ctx);
 
   if (w->wld_surface) wld_destroy_surface(w->wld_surface);
   wld_destroy_renderer(w->wld_renderer);
