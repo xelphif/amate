@@ -16,6 +16,7 @@ struct layout *layout_init(void) {
 
   if (!l) die("failed to allocate layout struct");
 
+  l->width = 1;
   l->edges = NULL;
   vec_push(l->edges, 0); // push first edge and initialize vector
 

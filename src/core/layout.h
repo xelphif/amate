@@ -11,6 +11,7 @@
 
 struct layout {
   int64_t *edges;
+  int64_t  width; // of every page, never 0
 };
 
 struct layout *layout_init(void);
