@@ -128,8 +128,8 @@ INVAR_PROPERTY(scroll_is_undone) {
   bool free_x = view_left(there, l) == view_left(v, l) - dx;
   bool free_y = view_top(there, l, 0) == view_top(v, l, 0) - dy;
 
-  return (!free_x || view_left(back, l) == view_left(v, l)) &&
-         (!free_y || view_top(back, l, 0) == view_top(v, l, 0));
+  return (!free_x || view_left(back, l) == view_left(v, l))
+      && (!free_y || view_top(back, l, 0) == view_top(v, l, 0));
 }
 
 /* Scrolling never changes the zoom or the size of the window. */
@@ -202,9 +202,9 @@ INVAR_PROPERTY(clamp_only_changes_what_is_outside) {
   bool in_x = v.x >= 0 && was_x <= limit_x && limit_x > 0;
   bool in_y = v.y >= 0 && was_y <= limit_y && limit_y > 0;
 
-  return (in_x ? c.x == v.x : x == (v.x < 0 ? 0 : limit_x)) &&
-         (in_y ? c.y == v.y : y == (v.y < 0 ? 0 : limit_y)) &&
-         view_equal(view_clamp(c, l), c);
+  return (in_x ? c.x == v.x : x == (v.x < 0 ? 0 : limit_x))
+      && (in_y ? c.y == v.y : y == (v.y < 0 ? 0 : limit_y))
+      && view_equal(view_clamp(c, l), c);
 }
 
 static const struct invar_property props[] = {

@@ -215,8 +215,8 @@ static void registry_handle_global(void *data, struct wl_registry *registry,
   } else if (strcmp(interface, xdg_wm_base_interface.name) == 0) {
     w->wm_base = wl_registry_bind(registry, name, &xdg_wm_base_interface, 1);
     xdg_wm_base_add_listener(w->wm_base, &xdg_wm_base_listener, NULL);
-  } else if (strcmp(interface, zxdg_decoration_manager_v1_interface.name) ==
-             0) {
+  } else if (strcmp(interface, zxdg_decoration_manager_v1_interface.name)
+             == 0) {
     w->decoman = wl_registry_bind(registry, name,
                                   &zxdg_decoration_manager_v1_interface, 1);
   } else if (strcmp(interface, wl_seat_interface.name) == 0) {

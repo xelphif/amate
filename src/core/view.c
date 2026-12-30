@@ -53,8 +53,8 @@ struct view view_scroll(struct view v, const struct layout *l, int dx, int dy) {
 }
 
 bool view_equal(struct view a, struct view b) {
-  return a.x == b.x && a.y == b.y && a.zoom == b.zoom && a.width == b.width &&
-         a.height == b.height;
+  return a.x == b.x && a.y == b.y && a.zoom == b.zoom && a.width == b.width
+      && a.height == b.height;
 }
 
 int64_t view_left(struct view v, const struct layout *l) {

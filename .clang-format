@@ -6,3 +6,12 @@ AlignArrayOfStructures: Left
 AlignTrailingComments: true
 AlignEscapedNewlines: Left
 AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortCaseLabelsOnASingleLine: true
+AlignConsecutiveShortCaseStatements:
+  Enabled: true
+  AcrossEmptyLines: false
+  AcrossComments: false
+  AlignCaseColons: false
+AllowShortLoopsOnASingleLine: true
+BreakBeforeBinaryOperators: NonAssignment
+AlignOperands: AlignAfterOperator

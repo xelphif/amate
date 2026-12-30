@@ -85,12 +85,8 @@ int main(int argc, char *argv[]) {
     uint32_t sym;
     while (win_key(w, &sym)) {
       switch (sym) {
-      case 'j':
-        next = view_scroll(next, l, 0, SCROLL);
-        break;
-      case 'k':
-        next = view_scroll(next, l, 0, -SCROLL);
-        break;
+      case 'j': next = view_scroll(next, l, 0, SCROLL); break;
+      case 'k': next = view_scroll(next, l, 0, -SCROLL); break;
       }
     }
 

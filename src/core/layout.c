@@ -39,8 +39,7 @@ size_t layout_pageat(const struct layout *l, int64_t y) {
   assert(y >= 0 && y < layout_height(l));
 
   size_t i = 0;
-  while (l->edges[i + 1] <= y)
-    i++;
+  while (l->edges[i + 1] <= y) i++;
 
   return i;
 }

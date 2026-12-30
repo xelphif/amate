@@ -36,8 +36,7 @@ INVAR_PROPERTY(height_is_sum) {
   struct layout *l = gen_layout(ctx, heights, &n);
 
   int64_t sum = 0;
-  for (size_t i = 0; i < n; i++)
-    sum += heights[i];
+  for (size_t i = 0; i < n; i++) sum += heights[i];
 
   invar_note(ctx, "pages=%zu sum=%lld height=%lld", n, (long long)sum,
              (long long)layout_height(l));
