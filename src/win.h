@@ -39,4 +39,8 @@ void win_image(struct win *w, uint32_t *pixels, int width, int height, int x,
 /* Show the frame. */
 void win_end(struct win *w);
 
+/* Take the oldest key press that has not been read yet, as an xkb keysym.
+ * Returns false if there are none. */
+bool win_key(struct win *w, uint32_t *sym);
+
 #endif

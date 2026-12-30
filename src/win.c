@@ -17,6 +17,7 @@
 #include "xdg-shell.h"
 
 #include "util.h"
+#include "vec.h"
 #include "win.h"
 
 /* Size of the window when the compositor leaves the choice to us. */
@@ -48,6 +49,8 @@ struct win {
   /* input: a seat is one person's set of devices */
   struct wl_seat     *seat;
   struct wl_keyboard *keyboard; // NULL while there is none
+
+  uint32_t *keys; // pressed but not yet read, oldest first
 
   /* xkb turns the number of a key into its meaning. The keymap is the layout,
    * and the state is which modifiers are held. */
@@ -120,6 +123,8 @@ static void keyboard_handle_key(void *data, struct wl_keyboard *keyboard,
   if (state != WL_KEYBOARD_KEY_STATE_PRESSED) return;
 
   xkb_keysym_t sym = xkb_state_key_get_one_sym(w->xkb_state, key + 8);
+
+  vec_push(w->keys, sym);
 
   char name[64];
   xkb_keysym_get_name(sym, name, sizeof name);
@@ -377,6 +382,8 @@ void win_destroy(struct win *w) {
   if (w->keyboard) wl_keyboard_release(w->keyboard);
   if (w->seat) wl_seat_destroy(w->seat);
 
+  vec_destroy(w->keys);
+
   xkb_state_unref(w->xkb_state);
   xkb_keymap_unref(w->xkb_keymap);
   xkb_context_unref(w->xkb_ctx);
@@ -455,4 +462,11 @@ void win_end(struct win *w) {
 
   /* Attaches the buffer, sends the damage, and commits the surface. */
   if (!wld_swap(w->wld_surface)) die("wld_swap failed");
+}
+
+bool win_key(struct win *w, uint32_t *sym) {
+  if (vec_is_empty(w->keys)) return false;
+
+  *sym = vec_remove(w->keys, 0);
+  return true;
 }
