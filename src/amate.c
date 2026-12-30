@@ -44,16 +44,6 @@ static void draw(struct win *w, struct doc *d, const struct layout *l,
   win_end(w);
 }
 
-/* Make `next` the current view, drawing it if it is any different. */
-static void apply(struct win *w, struct doc *d, const struct layout *l,
-                  struct view *v, struct view next) {
-  next = view_clamp(next, l);
-  if (view_equal(next, *v)) return;
-
-  *v = next;
-  draw(w, d, l, *v);
-}
-
 int main(int argc, char *argv[]) {
   if (argc != 2) {
     fprintf(stderr, "usage: %s file\n", argv[0]);
@@ -73,14 +63,18 @@ int main(int argc, char *argv[]) {
     layout_append(l, h * l->width / w);
   }
 
-  /* Differs from any view of a real window, so that we draw the first frame. */
+  /* No window is 0 by 0, so the first resize makes a difference and we draw. */
   struct view v = {.zoom = PAGE_WIDTH};
 
   struct win *w = win_init();
 
   do {
-    struct view next = v;
-    win_size(w, &next.width, &next.height);
+    int width, height;
+    win_size(w, &width, &height);
+
+    /* Every change goes into `next`, so that we draw at most once for all the
+     * keys that arrived together. */
+    struct view next = view_resize(v, l, width, height);
 
     uint32_t sym;
     while (win_key(w, &sym)) {
@@ -100,7 +94,10 @@ int main(int argc, char *argv[]) {
       }
     }
 
-    apply(w, d, l, &v, next);
+    if (!view_equal(next, v)) {
+      v = next;
+      draw(w, d, l, v);
+    }
   } while (win_wait(w));
 
 quit:

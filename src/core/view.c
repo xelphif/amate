@@ -31,7 +31,8 @@ static int64_t limit(struct view v, const struct layout *l, int64_t units,
   return units;
 }
 
-struct view view_clamp(struct view v, const struct layout *l) {
+/* Bring a view back within its limits, after changing any part of it. */
+static struct view clamp(struct view v, const struct layout *l) {
   /* The limits below depend on the zoom, so it comes first. The width comes
    * last and wins, or a pixel could be less than one unit. */
   if (v.zoom < VIEW_ZOOM_MIN) v.zoom = VIEW_ZOOM_MIN;
@@ -46,24 +47,32 @@ struct view view_clamp(struct view v, const struct layout *l) {
   return v;
 }
 
+struct view view_resize(struct view v, const struct layout *l, int width,
+                        int height) {
+  v.width  = width;
+  v.height = height;
+
+  return clamp(v, l);
+}
+
 /* We work in whole pixels, since rounding each step to units would add up. */
 struct view view_scroll(struct view v, const struct layout *l, int dx, int dy) {
   v.x = to_units(v, l, to_pixels(v, l, v.x) + dx);
   v.y = to_units(v, l, to_pixels(v, l, v.y) + dy);
 
-  return view_clamp(v, l);
+  return clamp(v, l);
 }
 
 struct view view_goto_top(struct view v, const struct layout *l) {
   v.y = 0;
 
-  return view_clamp(v, l);
+  return clamp(v, l);
 }
 
 struct view view_goto_bottom(struct view v, const struct layout *l) {
   v.y = layout_height(l); // past the limit, which brings it back
 
-  return view_clamp(v, l);
+  return clamp(v, l);
 }
 
 /* Half a window covers less paper the further we zoom in. We go down half a
@@ -76,12 +85,12 @@ struct view view_zoom(struct view v, const struct layout *l, int zoom) {
   if (v.zoom < v.width) x = l->width / 2;
 
   v.zoom = zoom;
-  v      = view_clamp(v, l); // for the zoom, as we are about to divide by it
+  v      = clamp(v, l); // for the zoom, as we are about to divide by it
 
   v.x = x - to_units(v, l, v.width / 2);
   v.y = y - to_units(v, l, v.height / 2);
 
-  return view_clamp(v, l);
+  return clamp(v, l);
 }
 
 bool view_equal(struct view a, struct view b) {

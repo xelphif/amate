@@ -169,6 +169,12 @@ INVAR_PROPERTY(pages_keep_their_height) {
   return true;
 }
 
+/* Resizing brings a view back within its limits, so one which already is stays
+ * the same when we resize it to the size it has. */
+static bool is_within_limits(struct view v, const struct layout *l) {
+  return view_equal(view_resize(v, l, v.width, v.height), v);
+}
+
 /* Whatever view we ask for, we get one within the limits. A view that already
  * was is left exactly as it is, however the zoom rounds. */
 INVAR_PROPERTY(clamp_only_changes_what_is_outside) {
@@ -182,7 +188,7 @@ INVAR_PROPERTY(clamp_only_changes_what_is_outside) {
       .width  = invar_draw_range(ctx, 1, MAX_WINDOW),
       .height = invar_draw_range(ctx, 1, MAX_WINDOW),
   };
-  struct view c = view_clamp(v, l);
+  struct view c = view_resize(v, l, v.width, v.height);
 
   int64_t end     = view_top(c, l, n) - view_top(c, l, 0);
   int64_t limit_x = c.zoom > c.width ? c.zoom - c.width : 0;
@@ -211,7 +217,7 @@ INVAR_PROPERTY(clamp_only_changes_what_is_outside) {
 
   return (in_x ? c.x == v.x : x == (v.x < 0 ? 0 : limit_x))
       && (in_y ? c.y == v.y : y == (v.y < 0 ? 0 : limit_y))
-      && view_equal(view_clamp(c, l), c);
+      && is_within_limits(c, l);
 }
 
 /* Draw a view of anywhere in the document. */
@@ -221,7 +227,7 @@ static INVAR_GENERATOR(struct view, gen_place, const struct layout *l) {
   v.x = invar_draw_range(ctx, 0, l->width);
   v.y = invar_draw_range(ctx, 0, layout_height(l));
 
-  return view_clamp(v, l);
+  return view_resize(v, l, v.width, v.height);
 }
 
 /* Whether some of the document is out of view on both sides, so that no limit
@@ -322,6 +328,24 @@ INVAR_PROPERTY(pageat_is_at_the_top) {
   return i < n && view_top(v, l, i) <= 0 && view_top(v, l, i + 1) >= 0;
 }
 
+/* Any change to a view leaves it within its limits, ready for the next one. */
+INVAR_PROPERTY(changes_stay_within_limits) {
+  size_t         n;
+  struct layout *l = gen_layout(ctx, &n);
+  struct view    v = gen_place(ctx, l);
+
+  int width  = invar_draw_range(ctx, 1, MAX_WINDOW);
+  int height = invar_draw_range(ctx, 1, MAX_WINDOW);
+  int zoom   = invar_draw_range(ctx, 0, 2 * VIEW_ZOOM_MAX);
+
+  return is_within_limits(view_resize(v, l, width, height), l)
+      && is_within_limits(view_scroll(v, l, gen_scroll(ctx), gen_scroll(ctx)),
+                          l)
+      && is_within_limits(view_goto_top(v, l), l)
+      && is_within_limits(view_goto_bottom(v, l), l)
+      && is_within_limits(view_zoom(v, l, zoom), l);
+}
+
 static const struct invar_property props[] = {
     INVAR_PROP(zoom_is_exact),
     INVAR_PROP(scroll_matches_model),
@@ -334,6 +358,7 @@ static const struct invar_property props[] = {
     INVAR_PROP(zoom_is_undone),
     INVAR_PROP(goto_reaches_the_ends),
     INVAR_PROP(pageat_is_at_the_top),
+    INVAR_PROP(changes_stay_within_limits),
     {0},
 };
 

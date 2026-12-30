@@ -29,9 +29,16 @@ struct view {
   int     width, height; // of the window, in pixels
 };
 
-/* Bring a view back within its limits, after changing any part of it. The other
- * functions need a view that is within them. */
-struct view view_clamp(struct view v, const struct layout *l);
+/*
+ * A view has limits: the zoom is one we can draw, and the window does not go
+ * past an end of the document. Every function here returns a view within them,
+ * and needs to be given one, except for view_resize.
+ */
+
+/* Give the window a new size, in pixels. A view starts here, as this takes one
+ * with only the zoom set. */
+struct view view_resize(struct view v, const struct layout *l, int width,
+                        int height);
 
 /* Move the window over the paper by some pixels, stopping at the ends. */
 struct view view_scroll(struct view v, const struct layout *l, int dx, int dy);
