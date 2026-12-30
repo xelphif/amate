@@ -114,16 +114,18 @@ bool view_equal(struct view a, struct view b) {
       && a.width == b.width && a.height == b.height;
 }
 
-int64_t view_left(struct view v) {
-  if (v.zoom < v.width) return (v.width - v.zoom) / 2;
-
-  return -to_pixels(v, v.x);
-}
-
-/* Convert before subtracting, or the height of a page would vary by a pixel as
- * it moves. */
-int64_t view_top(struct view v, size_t page) {
-  return to_pixels(v, v.layout->edges[page]) - to_pixels(v, v.y);
-}
-
 size_t view_pageat(struct view v) { return layout_pageat(v.layout, v.y); }
+
+/* Convert each edge before subtracting, or the height of a page would vary by a
+ * pixel as it moves. */
+struct rect view_rect(struct view v, size_t page) {
+  int64_t top    = to_pixels(v, v.layout->edges[page]);
+  int64_t bottom = to_pixels(v, v.layout->edges[page + 1]);
+
+  return (struct rect){
+      .x      = v.zoom < v.width ? (v.width - v.zoom) / 2 : -to_pixels(v, v.x),
+      .y      = top - to_pixels(v, v.y),
+      .width  = v.zoom,
+      .height = bottom - top,
+  };
+}

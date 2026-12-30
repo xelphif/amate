@@ -23,22 +23,18 @@
 
 /* Draw every page that is at least partly within the window. */
 static void draw(struct win *w, struct doc *d, struct view v) {
-  int pages = doc_pages(d);
-  int left  = view_left(v);
-
   win_begin(w);
 
-  for (int i = view_pageat(v); i < pages; i++) {
-    int top = view_top(v, i);
-    if (top >= v.height) break; // this page and the rest are below the window
+  for (int i = view_pageat(v); i < doc_pages(d); i++) {
+    struct rect r = view_rect(v, i);
+    if (r.y >= v.height) break; // this page and the rest are below the window
 
-    int height = view_top(v, i + 1) - top;
-
-    uint32_t *buf = malloc(sizeof(uint32_t) * v.zoom * height);
+    uint32_t *buf = malloc(sizeof *buf * r.width * r.height);
     if (!buf) die("could not allocate image buffer");
 
-    if (doc_render(d, i, buf, v.zoom, height))
-      win_image(w, buf, v.zoom, height, left, top);
+    /* A page that cannot be drawn is left as background. */
+    if (doc_render(d, i, buf, r.width, r.height))
+      win_image(w, buf, r.width, r.height, r.x, r.y);
 
     free(buf);
   }
@@ -57,6 +53,8 @@ int main(int argc, char *argv[]) {
 
   int pages = doc_pages(d);
 
+  /* The column is as wide as the first page. Any other page is stretched to the
+   * same width, so its height is stretched to match. */
   struct layout *l = layout_init();
   if (!doc_size(d, 0, &l->width, NULL)) return 1;
   for (int i = 0; i < pages; i++) {

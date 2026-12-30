@@ -65,8 +65,17 @@ static INVAR_GENERATOR(int, gen_scroll) {
   return invar_draw_bool(ctx) ? -pixels : pixels;
 }
 
-/* A page is drawn as wide as the zoom asks for. We can only see heights, so we
- * measure a square page: it must be exactly `zoom` pixels tall. */
+/* Where the document goes in the window, if it has `n` pages. */
+static int64_t left(struct view v) { return view_rect(v, 0).x; }
+static int64_t top(struct view v) { return view_rect(v, 0).y; }
+static int64_t bottom(struct view v, size_t n) {
+  struct rect last = view_rect(v, n - 1);
+
+  return last.y + last.height;
+}
+
+/* A page is drawn as wide as the zoom asks for, and a square one stays square.
+ */
 INVAR_PROPERTY(zoom_is_exact) {
   struct layout *l = layout_init();
   invar_defer(ctx, free_layout, l);
@@ -76,11 +85,12 @@ INVAR_PROPERTY(zoom_is_exact) {
 
   struct view v = gen_view(ctx, l);
 
-  invar_note(ctx, "page width=%lld zoom=%d top=%lld end=%lld",
-             (long long)l->width, v.zoom, (long long)view_top(v, 0),
-             (long long)view_top(v, 1));
+  struct rect r = view_rect(v, 0);
 
-  return view_top(v, 0) == 0 && view_top(v, 1) == v.zoom;
+  invar_note(ctx, "page width=%lld zoom=%d y=%lld size=%dx%d",
+             (long long)l->width, v.zoom, (long long)r.y, r.width, r.height);
+
+  return r.y == 0 && r.width == v.zoom && r.height == v.zoom;
 }
 
 /* Scrolling matches a model which only counts pixels: how far we are from the
@@ -91,7 +101,7 @@ INVAR_PROPERTY(scroll_matches_model) {
   struct layout *l = gen_layout(ctx, &n);
   struct view    v = gen_view(ctx, l);
 
-  int64_t end     = view_top(v, n);
+  int64_t end     = bottom(v, n);
   int64_t limit_x = v.zoom > v.width ? v.zoom - v.width : 0;
   int64_t limit_y = end > v.height ? end - v.height : 0;
   int64_t margin  = v.zoom < v.width ? (v.width - v.zoom) / 2 : 0;
@@ -104,15 +114,13 @@ INVAR_PROPERTY(scroll_matches_model) {
     y = clamp(y + dy, 0, limit_y);
     v = view_scroll(v, dx, dy);
 
-    int64_t left = view_left(v), top = view_top(v, 0);
-
-    if (left != margin - x || top != -y) {
+    if (left(v) != margin - x || top(v) != -y) {
       invar_note(ctx,
                  "page width=%lld zoom=%d window=%dx%d document=%lld "
                  "scrolled=%d,%d expected=%lld,%lld got=%lld,%lld",
                  (long long)l->width, v.zoom, v.width, v.height, (long long)end,
                  dx, dy, (long long)(margin - x), (long long)-y,
-                 (long long)left, (long long)top);
+                 (long long)left(v), (long long)top(v));
       return false;
     }
   }
@@ -131,11 +139,10 @@ INVAR_PROPERTY(scroll_is_undone) {
   struct view there = view_scroll(v, dx, dy);
   struct view back  = view_scroll(there, -dx, -dy);
 
-  bool free_x = view_left(there) == view_left(v) - dx;
-  bool free_y = view_top(there, 0) == view_top(v, 0) - dy;
+  bool free_x = left(there) == left(v) - dx;
+  bool free_y = top(there) == top(v) - dy;
 
-  return (!free_x || view_left(back) == view_left(v))
-      && (!free_y || view_top(back, 0) == view_top(v, 0));
+  return (!free_x || left(back) == left(v)) && (!free_y || top(back) == top(v));
 }
 
 /* Scrolling never changes the zoom or the size of the window. */
@@ -149,7 +156,7 @@ INVAR_PROPERTY(scroll_only_moves) {
 }
 
 /* A page is as tall wherever we are in the document, so we may scroll without
- * drawing it again. Pages are in order, none starting before the last one. */
+ * drawing it again. Each page starts where the one before it ends. */
 INVAR_PROPERTY(pages_keep_their_height) {
   size_t         n;
   struct layout *l = gen_layout(ctx, &n);
@@ -157,14 +164,14 @@ INVAR_PROPERTY(pages_keep_their_height) {
   struct view    s = view_scroll(v, gen_scroll(ctx), gen_scroll(ctx));
 
   for (size_t i = 0; i < n; i++) {
-    int64_t before = view_top(v, i + 1) - view_top(v, i);
-    int64_t after  = view_top(s, i + 1) - view_top(s, i);
+    struct rect before = view_rect(v, i), after = view_rect(s, i);
 
-    if (before < 0 || before != after) {
-      invar_note(ctx, "page=%zu height before=%lld after=%lld", i,
-                 (long long)before, (long long)after);
+    invar_note(ctx, "page=%zu y=%lld height before=%d after=%d", i,
+               (long long)after.y, before.height, after.height);
+
+    if (before.height < 0 || before.height != after.height) return false;
+    if (i + 1 < n && after.y + after.height != view_rect(s, i + 1).y)
       return false;
-    }
   }
 
   return true;
@@ -192,7 +199,7 @@ INVAR_PROPERTY(clamp_only_changes_what_is_outside) {
   };
   struct view c = view_resize(v, v.width, v.height);
 
-  int64_t end     = view_top(c, n) - view_top(c, 0);
+  int64_t end     = bottom(c, n) - top(c);
   int64_t limit_x = c.zoom > c.width ? c.zoom - c.width : 0;
   int64_t limit_y = end > c.height ? end - c.height : 0;
 
@@ -235,11 +242,11 @@ static INVAR_GENERATOR(struct view, gen_place, const struct layout *l) {
 /* Whether some of the document is out of view on both sides, so that no limit
  * has decided where we are. */
 static bool is_free_x(struct view v) {
-  return view_left(v) < 0 && view_left(v) + v.zoom > v.width;
+  return left(v) < 0 && left(v) + v.zoom > v.width;
 }
 
 static bool is_free_y(struct view v, size_t n) {
-  return view_top(v, 0) < 0 && view_top(v, n) > v.height;
+  return top(v) < 0 && bottom(v, n) > v.height;
 }
 
 /* What is in the middle of the window stays there, give or take the two pixels
@@ -252,10 +259,10 @@ INVAR_PROPERTY(zoom_keeps_the_middle) {
 
   /* How far the middle is from the top left of the document. Each is scaled by
    * the zoom of the other, so that we may compare them without dividing. */
-  int64_t vx = (v.width / 2 - view_left(v)) * z.zoom;
-  int64_t zx = (z.width / 2 - view_left(z)) * v.zoom;
-  int64_t vy = (v.height / 2 - view_top(v, 0)) * z.zoom;
-  int64_t zy = (z.height / 2 - view_top(z, 0)) * v.zoom;
+  int64_t vx = (v.width / 2 - left(v)) * z.zoom;
+  int64_t zx = (z.width / 2 - left(z)) * v.zoom;
+  int64_t vy = (v.height / 2 - top(v)) * z.zoom;
+  int64_t zy = (z.height / 2 - top(z)) * v.zoom;
 
   int64_t slack = 2 * ((int64_t)v.zoom + z.zoom);
 
@@ -280,7 +287,7 @@ INVAR_PROPERTY(zoom_keeps_a_page_centred) {
   if (v.zoom >= v.width) return true;
 
   /* Twice how far the middle of the page is from the middle of the window. */
-  int64_t off = 2 * view_left(z) + z.zoom - z.width;
+  int64_t off = 2 * left(z) + z.zoom - z.width;
 
   invar_note(ctx, "page width=%lld zoom=%d,%d window=%d off by %lld/2",
              (long long)l->width, v.zoom, z.zoom, v.width, (long long)off);
@@ -332,13 +339,13 @@ INVAR_PROPERTY(goto_reaches_the_ends) {
   struct layout *l = gen_layout(ctx, &n);
   struct view    v = gen_place(ctx, l);
 
-  struct view top    = view_goto_top(v);
-  struct view bottom = view_goto_bottom(v);
+  struct view first = view_goto_top(v);
+  struct view last  = view_goto_bottom(v);
 
-  bool fits = view_top(top, n) <= v.height;
+  bool fits = bottom(first, n) <= v.height;
 
-  return view_top(top, 0) == 0
-      && (fits ? view_top(bottom, 0) == 0 : view_top(bottom, n) == v.height);
+  return top(first) == 0
+      && (fits ? top(last) == 0 : bottom(last, n) == v.height);
 }
 
 /* The page we are on starts at or above the top of the window, and ends at or
@@ -349,7 +356,11 @@ INVAR_PROPERTY(pageat_is_at_the_top) {
   struct view    v = gen_place(ctx, l);
   size_t         i = view_pageat(v);
 
-  return i < n && view_top(v, i) <= 0 && view_top(v, i + 1) >= 0;
+  if (i >= n) return false;
+
+  struct rect r = view_rect(v, i);
+
+  return r.y <= 0 && r.y + r.height >= 0;
 }
 
 /* Any change to a view leaves it within its limits, ready for the next one. */
