@@ -42,11 +42,45 @@ struct win {
   struct wld_renderer *wld_renderer;
   struct wld_surface  *wld_surface;
 
+  /* input: a seat is one person's set of devices */
+  struct wl_seat     *seat;
+  struct wl_keyboard *keyboard; // NULL while there is none
+
   int32_t width;
   int32_t height;
 
   bool resized; // the size changed, but we have yet to draw at it
   bool closed;
+};
+
+/*
+ * input: the seat and its keyboard
+ */
+
+/* Sent at the start, and again when a device is plugged in or taken away. */
+static void seat_handle_capabilities(void *data, struct wl_seat *seat,
+                                     uint32_t capabilities) {
+  struct win *w = data;
+
+  bool present = capabilities & WL_SEAT_CAPABILITY_KEYBOARD;
+
+  if (present && !w->keyboard) {
+    w->keyboard = wl_seat_get_keyboard(seat);
+    logmsg(LOG_INFO, "keyboard found");
+  } else if (!present && w->keyboard) {
+    wl_keyboard_release(w->keyboard);
+    w->keyboard = NULL;
+  }
+}
+
+static void seat_handle_name(void *data, struct wl_seat *seat,
+                             const char *name) {
+  (void)data, (void)seat, (void)name;
+}
+
+static const struct wl_seat_listener seat_listener = {
+    .capabilities = seat_handle_capabilities,
+    .name         = seat_handle_name,
 };
 
 /*
@@ -83,6 +117,9 @@ static void registry_handle_global(void *data, struct wl_registry *registry,
              0) {
     w->decoman = wl_registry_bind(registry, name,
                                   &zxdg_decoration_manager_v1_interface, 1);
+  } else if (strcmp(interface, wl_seat_interface.name) == 0) {
+    w->seat = wl_registry_bind(registry, name, &wl_seat_interface, 4);
+    wl_seat_add_listener(w->seat, &seat_listener, w);
   }
 }
 
@@ -109,6 +146,7 @@ static void compositor_connect(struct win *w) {
   if (!w->compositor) die("compositor does not offer wl_compositor");
   if (!w->wm_base) die("compositor does not offer xdg_wm_base");
 
+  if (!w->seat) logmsg(LOG_WARN, "compositor does not offer wl_seat");
   if (!w->decoman)
     logmsg(LOG_WARN, "compositor does not offer zxdg_decoration_manager_v1");
 }
@@ -235,6 +273,9 @@ struct win *win_init(void) {
 
 /* Each object is destroyed before the ones it depends on. */
 void win_destroy(struct win *w) {
+  if (w->keyboard) wl_keyboard_release(w->keyboard);
+  if (w->seat) wl_seat_destroy(w->seat);
+
   if (w->wld_surface) wld_destroy_surface(w->wld_surface);
   wld_destroy_renderer(w->wld_renderer);
   wld_destroy_context(w->wld_ctx);
