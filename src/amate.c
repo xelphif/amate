@@ -8,6 +8,9 @@
 int main() {
   struct win *w = win_init();
 
+  while (win_wait(w)) {
+  }
+
   win_destroy(w);
 
   return 0;

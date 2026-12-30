@@ -6,23 +6,47 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wayland-client.h>
+#include <wld/wayland.h>
+#include <wld/wld.h>
 
 #include "xdg-shell.h"
 
 #include "util.h"
 #include "win.h"
 
+/* Size of the window when the compositor leaves the choice to us. */
+#define DEFAULT_WIDTH  800
+#define DEFAULT_HEIGHT 600
+
+#define BACKGROUND 0xFF00FFFF
+
 struct win {
+  /* connection, and the globals we bind from it */
   struct wl_display    *display;
   struct wl_compositor *compositor;
-  struct wl_shm        *shm;
   struct xdg_wm_base   *wm_base;
 
+  /* window: a surface, given the role of a toplevel by xdg-shell */
   struct wl_surface   *surface;
   struct xdg_surface  *xdg_surface;
   struct xdg_toplevel *toplevel;
+
+  /* drawing: wld manages the buffers that we attach to the surface */
+  struct wld_context  *wld_ctx;
+  struct wld_renderer *wld_renderer;
+  struct wld_surface  *wld_surface;
+
+  int32_t width;
+  int32_t height;
+
+  bool closed;
 };
 
+/*
+ * connection: finding the compositor and what it offers
+ */
+
+/* The compositor pings to check that we are still responding. */
 static void xdg_wm_base_handle_ping(void *data, struct xdg_wm_base *xdg_wm_base,
                                     uint32_t serial) {
   (void)data;
@@ -33,6 +57,8 @@ static const struct xdg_wm_base_listener xdg_wm_base_listener = {
     .ping = xdg_wm_base_handle_ping,
 };
 
+/* Called once for every global the compositor offers. We bind the ones we need,
+ * at the lowest version that has what we use. */
 static void registry_handle_global(void *data, struct wl_registry *registry,
                                    uint32_t name, const char *interface,
                                    uint32_t version) {
@@ -40,12 +66,10 @@ static void registry_handle_global(void *data, struct wl_registry *registry,
 
   (void)version;
 
-  if (strcmp(interface, wl_compositor_interface.name) == 0)
+  if (strcmp(interface, wl_compositor_interface.name) == 0) {
     w->compositor =
         wl_registry_bind(registry, name, &wl_compositor_interface, 4);
-  else if (strcmp(interface, wl_shm_interface.name) == 0)
-    w->shm = wl_registry_bind(registry, name, &wl_shm_interface, 1);
-  else if (strcmp(interface, xdg_wm_base_interface.name) == 0) {
+  } else if (strcmp(interface, xdg_wm_base_interface.name) == 0) {
     w->wm_base = wl_registry_bind(registry, name, &xdg_wm_base_interface, 1);
     xdg_wm_base_add_listener(w->wm_base, &xdg_wm_base_listener, NULL);
   }
@@ -62,6 +86,24 @@ static const struct wl_registry_listener registry_listener = {
     .global_remove = registry_handle_global_remove,
 };
 
+static void compositor_connect(struct win *w) {
+  w->display = wl_display_connect(NULL);
+  if (!w->display) die("failed to connect to display");
+
+  struct wl_registry *registry = wl_display_get_registry(w->display);
+  wl_registry_add_listener(registry, &registry_listener, w);
+  wl_display_roundtrip(w->display); // the globals are announced in here
+  wl_registry_destroy(registry);
+
+  if (!w->compositor) die("compositor does not offer wl_compositor");
+  if (!w->wm_base) die("compositor does not offer xdg_wm_base");
+}
+
+/*
+ * window: the toplevel and its events
+ */
+
+/* Marks the end of a configure sequence, which we must acknowledge. */
 static void xdg_surface_handle_configure(void               *data,
                                          struct xdg_surface *xdg_surface,
                                          uint32_t            serial) {
@@ -73,18 +115,28 @@ static const struct xdg_surface_listener xdg_surface_listener = {
     .configure = xdg_surface_handle_configure,
 };
 
+/* The size the compositor would like us to be, or 0 if we may choose. */
 static void xdg_toplevel_handle_configure(void                *data,
                                           struct xdg_toplevel *toplevel,
                                           int32_t width, int32_t height,
                                           struct wl_array *states) {
-  (void)data, (void)toplevel, (void)states;
+  (void)toplevel, (void)states;
 
-  logmsg(LOG_INFO, "toplevel dimensions: %d:%d", width, height);
+  struct win *w = data;
+
+  w->width  = width > 0 ? width : DEFAULT_WIDTH;
+  w->height = height > 0 ? height : DEFAULT_HEIGHT;
+
+  logmsg(LOG_INFO, "toplevel dimensions: %d:%d", w->width, w->height);
 }
 
 static void xdg_toplevel_handle_close(void                *data,
-                                      struct xdg_toplevel *xdg_toplevel) {
-  (void)data, (void)xdg_toplevel;
+                                      struct xdg_toplevel *toplevel) {
+  (void)toplevel;
+
+  struct win *w = data;
+
+  w->closed = true;
 
   logmsg(LOG_INFO, "toplevel close handle called");
 }
@@ -94,51 +146,92 @@ static const struct xdg_toplevel_listener xdg_toplevel_listener = {
     .close     = xdg_toplevel_handle_close,
 };
 
-struct win *win_init(void) {
-  struct win *w = calloc(1, sizeof(struct win));
-  if (!w) die("failed to allocate win struct");
-
-  w->display = wl_display_connect(NULL);
-  if (!w->display) die("failed to connect to display");
-
-  struct wl_registry *registry = wl_display_get_registry(w->display);
-  wl_registry_add_listener(registry, &registry_listener, w);
-  wl_display_roundtrip(w->display);
-
-  wl_registry_destroy(registry);
-
-  if (!w->compositor) die("compositor does not offer wl_compositor");
-  if (!w->shm) die("compositor does not offer wl_shm");
-  if (!w->wm_base) die("compositor does not offer xdg_wm_base");
-
+static void toplevel_init(struct win *w) {
   w->surface = wl_compositor_create_surface(w->compositor);
 
   w->xdg_surface = xdg_wm_base_get_xdg_surface(w->wm_base, w->surface);
   xdg_surface_add_listener(w->xdg_surface, &xdg_surface_listener, NULL);
 
   w->toplevel = xdg_surface_get_toplevel(w->xdg_surface);
-  xdg_toplevel_add_listener(w->toplevel, &xdg_toplevel_listener, NULL);
-  xdg_toplevel_set_title(w->toplevel, "amate");
+  xdg_toplevel_add_listener(w->toplevel, &xdg_toplevel_listener, w);
+  xdg_toplevel_set_title(w->toplevel, "pdf viewer");
   xdg_toplevel_set_app_id(w->toplevel, "amate");
 
+  /* Committing without a buffer asks for the first configure. We may not attach
+   * a buffer until it arrives. */
   wl_surface_commit(w->surface);
-
   wl_display_roundtrip(w->display);
+}
 
-  logmsg(LOG_INFO, "Connection established!");
+/*
+ * drawing
+ */
+
+/* Set up wld to draw on the surface. The window must have a size by now. */
+static void canvas_init(struct win *w) {
+  w->wld_ctx = wld_wayland_create_context(w->display, WLD_SHM, WLD_NONE);
+  if (!w->wld_ctx) die("could not create wld_context");
+
+  w->wld_renderer = wld_create_renderer(w->wld_ctx);
+  if (!w->wld_renderer) die("could not create wld_renderer");
+
+  w->wld_surface = wld_wayland_create_surface(
+      w->wld_ctx, w->width, w->height, WLD_FORMAT_XRGB8888, 0, w->surface);
+  if (!w->wld_surface) die("could not create wld_surface");
+}
+
+/* Draw a frame and show it. */
+static void canvas_draw(struct win *w) {
+  if (!wld_set_target_surface(w->wld_renderer, w->wld_surface))
+    die("failed to set target wld_surface");
+
+  wld_fill_rectangle(w->wld_renderer, BACKGROUND, 0, 0, w->width, w->height);
+  wld_flush(w->wld_renderer);
+
+  /* Attaches the buffer, marks the damage, and commits the surface. */
+  if (!wld_swap(w->wld_surface)) die("wld_swap failed");
+}
+
+/*
+ * interface
+ */
+
+struct win *win_init(void) {
+  struct win *w = calloc(1, sizeof(struct win));
+  if (!w) die("failed to allocate win struct");
+
+  compositor_connect(w);
+  toplevel_init(w);
+  canvas_init(w);
+  canvas_draw(w);
+
+  logmsg(LOG_INFO, "window set up");
 
   return w;
 }
 
+/* Everything is destroyed in the reverse order of its creation. */
 void win_destroy(struct win *w) {
+  wld_destroy_surface(w->wld_surface);
+  wld_destroy_renderer(w->wld_renderer);
+  wld_destroy_context(w->wld_ctx);
+
   xdg_toplevel_destroy(w->toplevel);
   xdg_surface_destroy(w->xdg_surface);
   wl_surface_destroy(w->surface);
 
-  wl_compositor_destroy(w->compositor);
-  wl_shm_destroy(w->shm);
   xdg_wm_base_destroy(w->wm_base);
-
+  wl_compositor_destroy(w->compositor);
   wl_display_disconnect(w->display);
+
   free(w);
+}
+
+bool win_wait(struct win *w) {
+  if (wl_display_dispatch(w->display) == -1) {
+    logmsg(LOG_ERR, "lost connection to the compositor");
+    return false;
+  }
+
+  return !w->closed;
 }

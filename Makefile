@@ -15,7 +15,7 @@ SAN    := -O1 -fsanitize=address,undefined -fno-sanitize-recover=all \
 
 # These run only when a recipe uses them, so that the specifications build
 # without any of the libraries
-PKGS     := wayland-client
+PKGS     := wayland-client wld
 PKG_FLAGS = $(shell pkg-config --cflags $(PKGS))
 PKG_LIBS  = $(shell pkg-config --libs $(PKGS))
 PROTO_DIR = $(shell pkg-config --variable=pkgdatadir wayland-protocols)
