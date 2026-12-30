@@ -3,6 +3,7 @@
  (list "gcc-toolchain"
        "fontconfig"
        "libdrm"
+       "libxkbcommon"
        "make"
        "mupdf"
        "pixman"
