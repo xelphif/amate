@@ -4,6 +4,7 @@
  */
 
 #include "layout.h"
+#include "util.h"
 #include "vec.h"
 
 #include <assert.h>
@@ -13,7 +14,7 @@
 struct layout *layout_init(void) {
   struct layout *l = malloc(sizeof(struct layout));
 
-  if (!l) abort();
+  if (!l) die("failed to allocate layout struct");
 
   l->edges = NULL;
   vec_push(l->edges, 0); // push first edge and initialize vector

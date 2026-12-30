@@ -21,7 +21,7 @@ PKG_LIBS  = $(shell pkg-config --libs $(PKGS)) -lmupdf
 PROTO_DIR = $(shell pkg-config --variable=pkgdatadir wayland-protocols)
 
 INC  := -Iinclude -Isrc
-CORE := src/vec.c $(wildcard src/core/*.c)
+CORE := src/vec.c src/util.c $(wildcard src/core/*.c)
 HDR  := $(wildcard include/*.h src/*.h src/core/*.h test/*.h)
 
 PROTO := protocol/xdg-shell.c protocol/xdg-decoration-unstable-v1.c
