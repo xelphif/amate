@@ -22,7 +22,7 @@ struct layout *layout_init(void) {
   return l;
 }
 
-void layout_free(struct layout *l) {
+void layout_destroy(struct layout *l) {
   vec_destroy(l->edges);
   free(l);
 }

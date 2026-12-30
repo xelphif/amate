@@ -11,7 +11,7 @@
 #define MAX_PAGES  32
 #define MAX_HEIGHT 8
 
-static void free_layout(void *l) { layout_free(l); }
+static void free_layout(void *l) { layout_destroy(l); }
 
 /* Draw up to MAX_PAGES heights into `heights`, store how many in `n`, and
  * return a layout with those pages appended. */

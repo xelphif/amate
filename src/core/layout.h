@@ -14,7 +14,7 @@ struct layout {
 };
 
 struct layout *layout_init(void);
-void           layout_free(struct layout *l);
+void           layout_destroy(struct layout *l);
 
 int64_t layout_height(const struct layout *l);
 void    layout_append(struct layout *l, int64_t h);
