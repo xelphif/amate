@@ -13,10 +13,13 @@
 
 struct reader reader_init(void) {
   struct layout *l = layout_init();
-  struct reader  r = {
+
+  /* Scheme may change the view before the window gives it a size, so it has to
+   * be within its limits from the start. */
+  struct reader r = {
       .win    = win_init(),
       .layout = l,
-      .view   = {.layout = l},
+      .view   = view_resize((struct view){.layout = l}, 0, 0),
   };
 
   return r;
