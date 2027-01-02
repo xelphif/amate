@@ -49,11 +49,13 @@ bool reader_open(struct reader *r, const char *path, int zoom) {
   doc_destroy(r->doc);
   layout_destroy(r->layout);
 
-  /* The view starts at the top with no size. No window is 0 by 0, so the next
-   * resize makes a difference and we draw. */
+  /* Start at the top of the new file, in a window of the same size. */
+  struct view v = {.layout = l, .zoom = zoom};
+
   r->doc    = d;
   r->layout = l;
-  r->view   = (struct view){.layout = l, .zoom = zoom};
+  r->view   = view_resize(v, r->view.width, r->view.height);
+  r->drawn  = (struct view){0};
 
   return true;
 
@@ -64,6 +66,8 @@ cleanup:
 }
 
 void reader_render(struct reader *r) {
+  if (view_equal(r->view, r->drawn)) return;
+
   win_begin(r->win);
 
   if (r->doc) {
@@ -83,4 +87,6 @@ void reader_render(struct reader *r) {
   }
 
   win_end(r->win);
+
+  r->drawn = r->view;
 }

@@ -18,7 +18,8 @@ struct reader {
   struct win    *win;
   struct doc    *doc; // NULL while no file is open
   struct layout *layout;
-  struct view    view; // of `layout`
+  struct view    view;  // of `layout`, for the caller to change
+  struct view    drawn; // what is on the screen, or zero to draw it again
 };
 
 /* A new window with no file open in it. */
@@ -30,7 +31,8 @@ void          reader_destroy(struct reader *r);
 bool reader_open(struct reader *r, const char *path, int zoom);
 
 /* Draw every page that is at least partly within the window, or only the
- * background if no file is open. */
+ * background if no file is open. Does nothing if the view is already drawn, so
+ * call it once after any number of changes. */
 void reader_render(struct reader *r);
 
 #endif

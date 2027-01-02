@@ -27,33 +27,27 @@ int main(int argc, char *argv[]) {
   do {
     int width, height;
     win_size(r.win, &width, &height);
-
-    /* Every change goes into `next`, so that we draw at most once for all the
-     * keys that arrived together. */
-    struct view next = view_resize(r.view, width, height);
+    r.view = view_resize(r.view, width, height);
 
     uint32_t sym;
     while (win_key(r.win, &sym)) {
       switch (sym) {
       case 'q': goto quit;
-      case 'j': next = view_scroll(next, 0, SCROLL); break;
-      case 'k': next = view_scroll(next, 0, -SCROLL); break;
-      case 'h': next = view_scroll(next, -SCROLL, 0); break;
-      case 'l': next = view_scroll(next, SCROLL, 0); break;
-      case 'd': next = view_scroll(next, 0, next.height / 2); break;
-      case 'u': next = view_scroll(next, 0, -next.height / 2); break;
-      case 'g': next = view_goto_top(next); break;
-      case 'G': next = view_goto_bottom(next); break;
-      case '+': next = view_zoom_by(next, ZOOM_STEP); break;
-      case '-': next = view_zoom_by(next, -ZOOM_STEP); break;
-      case '=': next = view_zoom(next, PAGE_WIDTH); break;
+      case 'j': r.view = view_scroll(r.view, 0, SCROLL); break;
+      case 'k': r.view = view_scroll(r.view, 0, -SCROLL); break;
+      case 'h': r.view = view_scroll(r.view, -SCROLL, 0); break;
+      case 'l': r.view = view_scroll(r.view, SCROLL, 0); break;
+      case 'd': r.view = view_scroll(r.view, 0, r.view.height / 2); break;
+      case 'u': r.view = view_scroll(r.view, 0, -r.view.height / 2); break;
+      case 'g': r.view = view_goto_top(r.view); break;
+      case 'G': r.view = view_goto_bottom(r.view); break;
+      case '+': r.view = view_zoom_by(r.view, ZOOM_STEP); break;
+      case '-': r.view = view_zoom_by(r.view, -ZOOM_STEP); break;
+      case '=': r.view = view_zoom(r.view, PAGE_WIDTH); break;
       }
     }
 
-    if (!view_equal(next, r.view)) {
-      r.view = next;
-      reader_render(&r);
-    }
+    reader_render(&r);
   } while (win_wait(r.win));
 
 quit:
