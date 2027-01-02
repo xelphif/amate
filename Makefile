@@ -6,12 +6,17 @@
 #
 # Pass arguments to the specifications with ARGS:
 #   make san ARGS='pageat_finds_every_unit -t 10000'
+#
+# amate loads its own Scheme from SCHEME_DIR, which is fixed when it is built:
+#   make SCHEME_DIR=/usr/share/amate
 
 CC     ?= cc
 CSTD   ?= -std=gnu23
 CFLAGS ?= -O2 -g -Wall -Wextra
-SAN    := -g -O0 -fsanitize=address,undefined -fno-sanitize-recover=all \
+SAN    := -O0 -fsanitize=address,undefined -fno-sanitize-recover=all \
           -fno-omit-frame-pointer
+
+SCHEME_DIR ?= $(CURDIR)/scheme
 
 # These run only when a recipe uses them, so that the specifications build
 # without any of the libraries
@@ -30,25 +35,26 @@ SRC   := $(wildcard src/*.c src/core/*.c)
 # Every test/<name>_spec.c becomes bin/<name>
 SPECS := $(patsubst test/%_spec.c,%,$(wildcard test/*_spec.c))
 
+# Compile every .c file that a target depends on. Anything ending in -san gets
+# the sanitizers, which come after CFLAGS so that their -O0 wins.
+COMPILE = $(CC) $(CSTD) $(CFLAGS) $(SANITIZE) $(INC) $(filter %.c,$^)
+
+bin/%-san: SANITIZE = $(SAN)
+
 amate: bin/amate
 debug: bin/amate-san
 
-bin/amate-san: CFLAGS += $(SAN)
-
-bin/amate bin/amate-san: $(SRC) $(PROTO) $(PROTO:.c=.h) $(HDR) Makefile
-	@mkdir -p bin
-	$(CC) $(CSTD) $(CFLAGS) $(INC) -Iprotocol $(PKG_FLAGS) \
-		$(filter %.c,$^) $(PKG_LIBS) -o $@
+bin/amate bin/amate-san: $(SRC) $(PROTO) $(PROTO:.c=.h) $(HDR) Makefile | bin
+	$(COMPILE) -Iprotocol '-DSCHEME_DIR="$(SCHEME_DIR)"' \
+		$(PKG_FLAGS) $(PKG_LIBS) -o $@
 
 # Where each protocol lives within wayland-protocols
 protocol/xdg-shell.%: XML = stable/xdg-shell/xdg-shell.xml
 
-protocol/%.h:
-	@mkdir -p protocol
+protocol/%.h: | protocol
 	wayland-scanner client-header $(PROTO_DIR)/$(XML) $@
 
-protocol/%.c:
-	@mkdir -p protocol
+protocol/%.c: | protocol
 	wayland-scanner private-code $(PROTO_DIR)/$(XML) $@
 
 protocol/xdg-decoration-unstable-v1.%: XML = unstable/xdg-decoration/xdg-decoration-unstable-v1.xml
@@ -59,13 +65,14 @@ san:  $(SPECS:%=run-%-san)
 run-%: bin/%
 	./$< $(ARGS)
 
-bin/%-san: test/%_spec.c test/invar.c $(CORE) $(HDR) Makefile
-	@mkdir -p bin
-	$(CC) $(CSTD) $(CFLAGS) $(SAN) $(INC) -Itest $(filter %.c,$^) -o $@
+bin/%-san: test/%_spec.c test/invar.c $(CORE) $(HDR) Makefile | bin
+	$(COMPILE) -Itest -o $@
 
-bin/%: test/%_spec.c test/invar.c $(CORE) $(HDR) Makefile
-	@mkdir -p bin
-	$(CC) $(CSTD) $(CFLAGS) $(INC) -Itest $(filter %.c,$^) -o $@
+bin/%: test/%_spec.c test/invar.c $(CORE) $(HDR) Makefile | bin
+	$(COMPILE) -Itest -o $@
+
+bin protocol:
+	@mkdir -p $@
 
 clean:
 	rm -rf bin protocol
