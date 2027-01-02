@@ -4,6 +4,6 @@
 -Iprotocol
 -Wall
 -Wextra
--Wpedantic
 -Wshadow
 -Wstrict-prototypes
+-DSCHEME_DIR="scheme"
