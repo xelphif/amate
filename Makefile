@@ -10,7 +10,7 @@
 CC     ?= cc
 CSTD   ?= -std=gnu23
 CFLAGS ?= -O2 -g -Wall -Wextra
-SAN    := -O1 -fsanitize=address,undefined -fno-sanitize-recover=all \
+SAN    := -g -O0 -fsanitize=address,undefined -fno-sanitize-recover=all \
           -fno-omit-frame-pointer
 
 # These run only when a recipe uses them, so that the specifications build
