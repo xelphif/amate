@@ -3,8 +3,11 @@
  * Licensed under GNU Affero GPL v3 or later; see LICENSE.
  */
 
+#include <locale.h>
+
 #include "core/view.h"
 #include "reader.h"
+#include "script.h"
 #include "win.h"
 
 /* The zoom we start at: the width of a page in pixels. */
@@ -17,7 +20,13 @@
 #define ZOOM_STEP 10
 
 int main(int argc, char *argv[]) {
+  setlocale(LC_ALL, ""); // or Guile prints anything beyond ASCII as `?`
+
   struct reader r = reader_init();
+
+  /* If this fails, the error is printed and we carry on without it. */
+  script_init(&r);
+  script_load("init.scm");
 
   if (argc == 2 && !reader_open(&r, argv[1], PAGE_WIDTH)) {
     reader_destroy(&r);
