@@ -6,6 +6,7 @@
 #ifndef WIN_H
 #define WIN_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /*
@@ -42,5 +43,10 @@ void win_end(struct win *w);
 /* Take the oldest key press that has not been read yet, as an xkb keysym.
  * Returns false if there are none. */
 bool win_key(struct win *w, uint32_t *sym);
+
+/* Write the name of a key: the character it types, such as "j" or "+", or what
+ * xkb calls it if that is not visible, such as "Return" or "Down". Longer names
+ * are cut off at `size`. */
+void win_keyname(uint32_t sym, char *name, size_t size);
 
 #endif

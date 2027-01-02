@@ -127,7 +127,7 @@ static void keyboard_handle_key(void *data, struct wl_keyboard *keyboard,
   vec_push(w->keys, sym);
 
   char name[64];
-  xkb_keysym_get_name(sym, name, sizeof name);
+  win_keyname(sym, name, sizeof name);
   logmsg(LOG_INFO, "key pressed: %s", name);
 }
 
@@ -469,4 +469,12 @@ bool win_key(struct win *w, uint32_t *sym) {
 
   *sym = vec_remove(w->keys, 0);
   return true;
+}
+
+void win_keyname(uint32_t sym, char *name, size_t size) {
+  /* Keys such as Return do type something, but it is a control character. */
+  int length = xkb_keysym_to_utf8(sym, name, size);
+
+  if (length <= 0 || (unsigned char)name[0] <= ' ' || name[0] == 0x7F)
+    xkb_keysym_get_name(sym, name, size);
 }
