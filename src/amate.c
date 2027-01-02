@@ -27,27 +27,27 @@
  */
 
 struct reader {
-  struct win    *w;
-  struct doc    *d; // NULL while no file is open
-  struct layout *l;
-  struct view    v; // of `l`
+  struct win    *win;
+  struct doc    *doc; // NULL while no file is open
+  struct layout *layout;
+  struct view    view; // of `layout`
 };
 
 static struct reader reader_init(void) {
   struct layout *l = layout_init();
   struct reader  r = {
-      .w = win_init(),
-      .l = l,
-      .v = {.layout = l, .zoom = PAGE_WIDTH},
+      .win    = win_init(),
+      .layout = l,
+      .view   = {.layout = l, .zoom = PAGE_WIDTH},
   };
 
   return r;
 }
 
 static void reader_destroy(struct reader *r) {
-  win_destroy(r->w);
-  doc_destroy(r->d);
-  layout_destroy(r->l);
+  win_destroy(r->win);
+  doc_destroy(r->doc);
+  layout_destroy(r->layout);
 }
 
 /* Open a file in place of the current one. Returns false if it cannot be read,
@@ -70,14 +70,14 @@ static bool reader_open(struct reader *r, const char *path) {
   }
 
   /* Nothing can fail from here on, so we may let go of the current file. */
-  doc_destroy(r->d);
-  layout_destroy(r->l);
+  doc_destroy(r->doc);
+  layout_destroy(r->layout);
 
   /* The view starts at the top with no size. No window is 0 by 0, so the next
    * resize makes a difference and we draw. */
-  r->d = d;
-  r->l = l;
-  r->v = (struct view){.layout = l, .zoom = PAGE_WIDTH};
+  r->doc    = d;
+  r->layout = l;
+  r->view   = (struct view){.layout = l, .zoom = PAGE_WIDTH};
 
   return true;
 
@@ -90,25 +90,25 @@ cleanup:
 /* Draw every page that is at least partly within the window, or only the
  * background if no file is open. */
 static void reader_render(struct reader *r) {
-  win_begin(r->w);
+  win_begin(r->win);
 
-  if (r->d) {
-    for (int i = view_pageat(r->v); i < doc_pages(r->d); i++) {
-      struct rect rect = view_rect(r->v, i);
-      if (rect.y >= r->v.height) break; // the rest are below the window
+  if (r->doc) {
+    for (int i = view_pageat(r->view); i < doc_pages(r->doc); i++) {
+      struct rect rect = view_rect(r->view, i);
+      if (rect.y >= r->view.height) break; // the rest are below the window
 
       uint32_t *buf = malloc(sizeof *buf * rect.width * rect.height);
       if (!buf) die("could not allocate image buffer");
 
       /* A page that cannot be drawn is left as background. */
-      if (doc_render(r->d, i, buf, rect.width, rect.height))
-        win_image(r->w, buf, rect.width, rect.height, rect.x, rect.y);
+      if (doc_render(r->doc, i, buf, rect.width, rect.height))
+        win_image(r->win, buf, rect.width, rect.height, rect.x, rect.y);
 
       free(buf);
     }
   }
 
-  win_end(r->w);
+  win_end(r->win);
 }
 
 int main(int argc, char *argv[]) {
@@ -121,14 +121,14 @@ int main(int argc, char *argv[]) {
 
   do {
     int width, height;
-    win_size(r.w, &width, &height);
+    win_size(r.win, &width, &height);
 
     /* Every change goes into `next`, so that we draw at most once for all the
      * keys that arrived together. */
-    struct view next = view_resize(r.v, width, height);
+    struct view next = view_resize(r.view, width, height);
 
     uint32_t sym;
-    while (win_key(r.w, &sym)) {
+    while (win_key(r.win, &sym)) {
       switch (sym) {
       case 'q': goto quit;
       case 'j': next = view_scroll(next, 0, SCROLL); break;
@@ -145,11 +145,11 @@ int main(int argc, char *argv[]) {
       }
     }
 
-    if (!view_equal(next, r.v)) {
-      r.v = next;
+    if (!view_equal(next, r.view)) {
+      r.view = next;
       reader_render(&r);
     }
-  } while (win_wait(r.w));
+  } while (win_wait(r.win));
 
 quit:
   reader_destroy(&r);
