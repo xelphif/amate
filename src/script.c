@@ -5,6 +5,7 @@
 
 #include <libguile.h>
 
+#include "core/view.h"
 #include "reader.h"
 #include "script.h"
 
@@ -18,8 +19,54 @@
  * they find the reader. Only script_init may set it. */
 static struct reader *reader;
 
+/*
+ * What Scheme may call. Each does one thing, and leaves it to Scheme to decide
+ * how much and when.
+ */
+
+static SCM scroll(SCM dx, SCM dy) {
+  reader->view = view_scroll(reader->view, scm_to_int(dx), scm_to_int(dy));
+
+  return SCM_UNSPECIFIED;
+}
+
+static SCM goto_top(void) {
+  reader->view = view_goto_top(reader->view);
+
+  return SCM_UNSPECIFIED;
+}
+
+static SCM goto_bottom(void) {
+  reader->view = view_goto_bottom(reader->view);
+
+  return SCM_UNSPECIFIED;
+}
+
+static SCM zoom_by(SCM step) {
+  reader->view = view_zoom_by(reader->view, scm_to_int(step));
+
+  return SCM_UNSPECIFIED;
+}
+
+static SCM zoom(SCM n) {
+  reader->view = view_zoom(reader->view, scm_to_int(n));
+
+  return SCM_UNSPECIFIED;
+}
+
+static SCM window_height(void) { return scm_from_int(reader->view.height); }
+
 static void *init(void *data) {
   (void)data;
+
+  /* The name, then how many arguments are required, optional, and extra. */
+  scm_c_define_gsubr("scroll", 2, 0, 0, scroll);
+  scm_c_define_gsubr("goto-top", 0, 0, 0, goto_top);
+  scm_c_define_gsubr("goto-bottom", 0, 0, 0, goto_bottom);
+  scm_c_define_gsubr("zoom-by", 1, 0, 0, zoom_by);
+  scm_c_define_gsubr("zoom", 1, 0, 0, zoom);
+  scm_c_define_gsubr("window-height", 0, 0, 0, window_height);
+
   return NULL;
 }
 
