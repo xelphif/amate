@@ -8,6 +8,7 @@
 #include "core/view.h"
 #include "reader.h"
 #include "script.h"
+#include "win.h"
 
 /*
  * scm_with_guile starts Guile if it has to, calls a function, and returns what
@@ -76,6 +77,16 @@ static void *load(void *data) {
   return data; // anything but NULL, to say that we got to the end
 }
 
+/* We look the procedure up each time, so that it may be redefined while the
+ * program runs. No modifiers yet, as win does not report them. */
+static void *dispatch(void *name) {
+  SCM dispatch_key = scm_variable_ref(scm_c_lookup("dispatch-key"));
+
+  scm_call_2(dispatch_key, SCM_EOL, scm_from_utf8_string(name));
+
+  return name;
+}
+
 void script_init(struct reader *r) {
   reader = r;
 
@@ -84,4 +95,11 @@ void script_init(struct reader *r) {
 
 bool script_load(const char *path) {
   return scm_with_guile(load, (void *)path);
+}
+
+void script_dispatch(uint32_t sym) {
+  char name[64];
+  win_keyname(sym, name, sizeof name);
+
+  scm_with_guile(dispatch, name);
 }

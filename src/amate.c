@@ -13,12 +13,6 @@
 /* The zoom we start at: the width of a page in pixels. */
 #define PAGE_WIDTH 800
 
-/* How far a key scrolls, in pixels. */
-#define SCROLL 60
-
-/* How much a key zooms, in percent. */
-#define ZOOM_STEP 10
-
 int main(int argc, char *argv[]) {
   setlocale(LC_ALL, ""); // or Guile prints anything beyond ASCII as `?`
 
@@ -26,7 +20,7 @@ int main(int argc, char *argv[]) {
 
   /* If this fails, the error is printed and we carry on without it. */
   script_init(&r);
-  script_load("init.scm");
+  script_load(SCHEME_DIR "/amate.scm");
 
   if (argc == 2 && !reader_open(&r, argv[1], PAGE_WIDTH)) {
     reader_destroy(&r);
@@ -40,20 +34,8 @@ int main(int argc, char *argv[]) {
 
     uint32_t sym;
     while (win_key(r.win, &sym)) {
-      switch (sym) {
-      case 'q': goto quit;
-      case 'j': r.view = view_scroll(r.view, 0, SCROLL); break;
-      case 'k': r.view = view_scroll(r.view, 0, -SCROLL); break;
-      case 'h': r.view = view_scroll(r.view, -SCROLL, 0); break;
-      case 'l': r.view = view_scroll(r.view, SCROLL, 0); break;
-      case 'd': r.view = view_scroll(r.view, 0, r.view.height / 2); break;
-      case 'u': r.view = view_scroll(r.view, 0, -r.view.height / 2); break;
-      case 'g': r.view = view_goto_top(r.view); break;
-      case 'G': r.view = view_goto_bottom(r.view); break;
-      case '+': r.view = view_zoom_by(r.view, ZOOM_STEP); break;
-      case '-': r.view = view_zoom_by(r.view, -ZOOM_STEP); break;
-      case '=': r.view = view_zoom(r.view, PAGE_WIDTH); break;
-      }
+      if (sym == 'q') goto quit; // not in Scheme, so there is always a way out
+      script_dispatch(sym);
     }
 
     reader_render(&r);

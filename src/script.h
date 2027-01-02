@@ -6,6 +6,8 @@
 #ifndef SCRIPT_H
 #define SCRIPT_H
 
+#include <stdint.h>
+
 /*
  * script: runs Scheme, which decides what the program does.
  *   Everything specific to Guile stays within script.c. There is only one Guile
@@ -20,5 +22,9 @@ void script_init(struct reader *r);
 /* Run a file. Whatever it defines stays defined, including anything before an
  * error. Returns false after printing the error, if there is one. */
 bool script_load(const char *path);
+
+/* Run whatever a key is bound to, given as an xkb keysym. Does nothing if it is
+ * not bound. */
+void script_dispatch(uint32_t sym);
 
 #endif
