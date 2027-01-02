@@ -17,7 +17,9 @@ struct doc;
 
 /* Returns NULL if the document cannot be opened or has no pages. */
 struct doc *doc_open(const char *path);
-void        doc_destroy(struct doc *d);
+
+/* Does nothing to NULL. */
+void doc_destroy(struct doc *d);
 
 int doc_pages(const struct doc *d);
 

@@ -22,7 +22,9 @@ struct layout {
 
 /* An empty layout, with a width of 1 until the caller sets it. */
 struct layout *layout_init(void);
-void           layout_destroy(struct layout *l);
+
+/* Does nothing to NULL. */
+void layout_destroy(struct layout *l);
 
 /* The height of all the pages together, 0 if there are none. */
 int64_t layout_height(const struct layout *l);

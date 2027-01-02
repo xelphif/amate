@@ -22,6 +22,8 @@ struct layout *layout_init(void) {
 }
 
 void layout_destroy(struct layout *l) {
+  if (!l) return;
+
   vec_destroy(l->edges);
   free(l);
 }

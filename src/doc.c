@@ -52,8 +52,11 @@ struct doc *doc_open(const char *path) {
   return d;
 }
 
-/* Dropping NULL does nothing, so this also cleans up after a failed open. */
+/* This also cleans up after a failed open, when there is no document yet. MuPDF
+ * does nothing when asked to drop NULL. */
 void doc_destroy(struct doc *d) {
+  if (!d) return;
+
   fz_drop_document(d->ctx, d->document);
   fz_drop_context(d->ctx);
   free(d);
